@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mes Notes</title>
+  <!-- Seuls nos fichiers et l'API GitHub : aucun script ni échange avec un autre site. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="icone.png">
+  <link rel="apple-touch-icon" href="icone.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#4f46e5">
+</head>
+<body>
+  <div class="app" data-ecran="liste">
+
+    <!-- Colonne 1 : navigation -->
+    <nav class="navigation" aria-label="Navigation">
+      <header class="navigation-entete">
+        <h1>Mes Notes</h1>
+        <button id="btn-fermer-navigation" class="btn-icone seulement-petit" title="Fermer le menu" aria-label="Fermer le menu">✕</button>
+      </header>
+      <button id="btn-nouvelle" class="btn btn-primary btn-nouvelle">+ Nouvelle note</button>
+
+      <div class="recherche-bloc">
+        <input id="recherche" class="recherche" type="search" placeholder="Rechercher…" aria-label="Rechercher dans les notes">
+        <label class="case-option"><input id="titres-seulement" type="checkbox"> Titres seulement</label>
+      </div>
+
+      <ul class="nav-liste">
+        <li><button class="nav-element" data-vue="toutes"><span class="nav-icone" aria-hidden="true">≡</span><span class="nav-nom">Toutes les notes</span><span class="nav-compte" id="compte-toutes"></span></button></li>
+        <li><button class="nav-element" data-vue="raccourcis"><span class="nav-icone" aria-hidden="true">★</span><span class="nav-nom">Raccourcis</span><span class="nav-compte" id="compte-raccourcis"></span></button></li>
+      </ul>
+
+      <section class="nav-section">
+        <header class="nav-section-entete">
+          <h2>Carnets</h2>
+          <button id="btn-nouveau-carnet" class="btn-icone" title="Nouveau carnet ou nouvelle pile" aria-label="Nouveau carnet ou nouvelle pile" aria-haspopup="menu">+</button>
+        </header>
+        <ul id="liste-carnets" class="nav-liste"></ul>
+      </section>
+
+      <section class="nav-section">
+        <header class="nav-section-entete">
+          <h2>Tags</h2>
+        </header>
+        <ul id="liste-tags" class="nav-liste nav-tags"></ul>
+      </section>
+
+      <ul class="nav-liste nav-bas">
+        <li><button class="nav-element" data-vue="corbeille"><span class="nav-icone" aria-hidden="true">🗑</span><span class="nav-nom">Corbeille</span><span class="nav-compte" id="compte-corbeille"></span></button></li>
+      </ul>
+
+      <!-- Version en ligne seulement -->
+      <div id="pied-en-ligne" class="pied-en-ligne" hidden>
+        <p id="etat-synchro" class="etat-synchro" role="status" aria-live="polite"></p>
+        <button id="btn-deconnecter" class="btn-lien" type="button">Déconnecter cet appareil</button>
+      </div>
+    </nav>
+    <div class="voile" id="voile" hidden></div>
+
+    <!-- Colonne 2 : liste des notes -->
+    <section class="colonne-liste" aria-label="Liste des notes">
+      <header class="liste-entete">
+        <div class="liste-titre-ligne">
+          <button id="btn-menu" class="btn-icone seulement-moyen" title="Menu" aria-label="Ouvrir le menu">☰</button>
+          <h2 id="titre-vue">Toutes les notes</h2>
+        </div>
+        <p id="compteur" class="compteur"></p>
+        <div class="liste-outils">
+          <select id="tri" aria-label="Trier les notes">
+            <option value="modifie">Modifiées récemment</option>
+            <option value="modifie-ancien">Modifiées il y a longtemps</option>
+            <option value="cree">Créées récemment</option>
+            <option value="cree-ancien">Créées il y a longtemps</option>
+            <option value="titre">Titre (A → Z)</option>
+            <option value="titre-inverse">Titre (Z → A)</option>
+          </select>
+          <select id="filtre-tag" aria-label="Filtrer par tag"></select>
+        </div>
+        <div id="filtres-actifs" class="filtres-actifs"></div>
+      </header>
+      <p id="alerte" class="alerte" role="alert" hidden></p>
+      <p id="liste-vide" class="liste-vide" hidden></p>
+      <ul id="liste-notes" class="liste-notes"></ul>
+    </section>
+
+    <!-- Colonne 3 : la note -->
+    <main class="colonne-note">
+      <div id="accueil" class="accueil">
+        <p>Sélectionnez une note ou créez-en une nouvelle.</p>
+        <button id="btn-nouvelle-accueil" class="btn btn-primary">Créer une note</button>
+      </div>
+
+      <article id="note" class="note" hidden>
+        <header class="note-entete">
+          <button type="button" id="btn-retour" class="btn-icone seulement-petit" title="Retour à la liste" aria-label="Retour à la liste">←</button>
+          <label class="champ-carnet" title="Carnet de la note">
+            <span aria-hidden="true">📓</span>
+            <select id="carnet" aria-label="Carnet de la note"></select>
+          </label>
+          <div class="note-actions">
+            <button type="button" id="btn-epingle" class="btn-icone" aria-pressed="false" title="Ajouter aux raccourcis" aria-label="Ajouter aux raccourcis">☆</button>
+            <button type="button" id="btn-source" class="btn-icone" aria-pressed="false" title="Voir le Markdown" aria-label="Voir le Markdown">&lt;/&gt;</button>
+            <button type="button" id="btn-supprimer" class="btn-icone btn-icone-danger" title="Mettre à la corbeille" aria-label="Mettre à la corbeille">🗑</button>
+          </div>
+        </header>
+
+        <div id="bandeau-corbeille" class="bandeau-corbeille" hidden>
+          <span>Cette note est dans la corbeille.</span>
+          <button type="button" id="btn-restaurer" class="btn btn-primary">Restaurer</button>
+        </div>
+
+        <input id="titre" class="champ-titre" type="text" placeholder="Titre" maxlength="200" aria-label="Titre de la note">
+        <div class="note-infos-ligne">
+          <span id="infos-note" class="infos-note"></span>
+          <label class="champ-tags">
+            <span aria-hidden="true">#</span>
+            <input id="tags" type="text" placeholder="Ajouter des tags, séparés par des virgules" aria-label="Tags" list="liste-tags-connus">
+          </label>
+          <datalist id="liste-tags-connus"></datalist>
+        </div>
+
+        <div id="barre-outils" class="barre-outils" role="toolbar" aria-label="Mise en forme">
+          <select id="outil-bloc" aria-label="Style du paragraphe" title="Style du paragraphe">
+            <option value="p">Texte</option>
+            <option value="h1">Titre 1</option>
+            <option value="h2">Titre 2</option>
+            <option value="h3">Titre 3</option>
+            <option value="blockquote">Citation</option>
+            <option value="pre">Code</option>
+          </select>
+          <span class="separateur" aria-hidden="true"></span>
+          <button type="button" data-commande="bold" title="Gras (Cmd + B)" aria-label="Gras"><b>G</b></button>
+          <button type="button" data-commande="italic" title="Italique (Cmd + I)" aria-label="Italique"><i>I</i></button>
+          <button type="button" data-commande="strikeThrough" title="Barré" aria-label="Barré"><s>S</s></button>
+          <button type="button" data-commande="code" title="Code" aria-label="Code dans le texte">{ }</button>
+          <span class="separateur" aria-hidden="true"></span>
+          <button type="button" data-commande="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces">•≡</button>
+          <button type="button" data-commande="insertOrderedList" title="Liste numérotée" aria-label="Liste numérotée">1≡</button>
+          <button type="button" data-commande="taches" title="Liste de cases à cocher" aria-label="Liste de cases à cocher">☑</button>
+          <span class="separateur" aria-hidden="true"></span>
+          <button type="button" data-commande="lien" title="Lien (Cmd + K)" aria-label="Insérer un lien">🔗</button>
+          <button type="button" data-commande="tableau" title="Tableau" aria-label="Insérer un tableau">▦</button>
+          <button type="button" data-commande="insertHorizontalRule" title="Ligne de séparation" aria-label="Ligne de séparation">―</button>
+          <button type="button" data-commande="piece-jointe" title="Joindre une image ou un fichier" aria-label="Joindre un fichier">📎</button>
+          <input id="fichier" type="file" multiple hidden>
+          <span class="separateur" aria-hidden="true"></span>
+          <button type="button" id="btn-dicter" data-commande="dicter" title="Dicter : parlez, le texte s'écrit dans la note (Safari)" aria-label="Dicter" aria-pressed="false">🎤</button>
+        </div>
+
+        <div id="dictee" class="dictee" role="status" aria-live="polite" hidden>
+          <span class="dictee-point" aria-hidden="true"></span>
+          <span id="dictee-texte" class="dictee-texte">Je vous écoute…</span>
+          <button type="button" id="dictee-arreter" class="btn btn-secondaire">Arrêter</button>
+        </div>
+
+        <div id="zone" class="zone" contenteditable="true" spellcheck="true" aria-label="Contenu de la note" aria-multiline="true"></div>
+        <textarea id="source" class="source" hidden aria-label="Contenu de la note en Markdown" spellcheck="false"></textarea>
+
+        <footer class="note-pied">
+          <span id="statut" class="statut"></span>
+        </footer>
+      </article>
+    </main>
+  </div>
+
+  <!-- Confirmation -->
+  <dialog id="dialogue-confirmer" class="dialogue">
+    <form method="dialog">
+      <h2 id="confirmer-titre"></h2>
+      <p id="confirmer-texte"></p>
+      <div class="boutons">
+        <button value="annuler" class="btn btn-secondaire">Annuler</button>
+        <button value="confirmer" id="confirmer-bouton" class="btn btn-danger"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Saisie d'un nom ou d'une adresse -->
+  <dialog id="dialogue-saisie" class="dialogue">
+    <form method="dialog">
+      <h2 id="saisie-titre"></h2>
+      <label class="saisie-champ">
+        <span id="saisie-libelle"></span>
+        <input id="saisie-valeur" type="text" autocomplete="off">
+      </label>
+      <div class="boutons">
+        <button value="annuler" class="btn btn-secondaire" formnovalidate>Annuler</button>
+        <button value="valider" id="saisie-bouton" class="btn btn-primary">Valider</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Choix d'une pile pour un carnet -->
+  <dialog id="dialogue-choix" class="dialogue">
+    <form method="dialog">
+      <h2 id="choix-titre"></h2>
+      <label class="saisie-champ">
+        <span>Pile</span>
+        <select id="choix-pile"></select>
+      </label>
+      <label id="choix-nouvelle-ligne" class="saisie-champ" hidden>
+        <span>Nom de la nouvelle pile</span>
+        <input id="choix-nouvelle" type="text" autocomplete="off">
+      </label>
+      <div class="boutons">
+        <button value="annuler" class="btn btn-secondaire" formnovalidate>Annuler</button>
+        <button value="valider" class="btn btn-primary">Ranger</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Connexion de la version en ligne (clé d'accès GitHub) -->
+  <dialog id="dialogue-connexion" class="dialogue">
+    <form id="form-connexion" method="dialog">
+      <h2>Ouvrir vos notes</h2>
+      <p>Collez la <strong>clé d'accès GitHub</strong> de Mes Notes (elle commence par <code>github_pat_</code>). Elle reste sur cet appareil et ne sert qu'à lire et écrire vos notes.</p>
+      <label class="saisie-champ">
+        <span>Clé d'accès</span>
+        <input id="connexion-jeton" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <p id="connexion-erreur" class="connexion-erreur" role="alert" hidden></p>
+      <div class="boutons">
+        <button id="connexion-bouton" value="valider" class="btn btn-primary">Ouvrir</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Menu d'un carnet, d'une pile ou du bouton + (rempli par app.js) -->
+  <div id="menu" class="menu" role="menu" hidden></div>
+
+  <script src="depot-github.js"></script>
+  <script src="markdown.js"></script>
+  <script src="editeur.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

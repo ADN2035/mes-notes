@@ -281,6 +281,7 @@ const DepotGithub = (() => {
   }
 
   function texteSimple(ligne) {
+    ligne = ligne.replace(/!?\[\[([^\[\]|\n]+?)(?:\|([^\[\]\n]*))?\]\]/g, (m, c, t) => (t || '').trim() || c);
     ligne = ligne.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
     ligne = ligne.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
     ligne = ligne.replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, '$1');
@@ -913,6 +914,9 @@ const DepotGithub = (() => {
 
     if (route === 'recherche' && methode === 'GET') {
       return rechercher(url.searchParams.get('q') || '', url.searchParams.get('titres') === '1');
+    }
+    if (route === 'contenus' && methode === 'GET' && cible === undefined) {
+      return Object.fromEntries([...notes.values()].map((n) => [n.meta.id, n.contenu]));
     }
     if (route === 'notes' && action === undefined) {
       if (methode === 'GET' && cible === undefined) return liste();

@@ -9,7 +9,10 @@
  * blocs de code, lignes de séparation, tableaux, gras, italique, barré,
  * code, liens, images, adresses web.
  *
- * Markdown.rendre(texte, { casesActives }) renvoie un DocumentFragment.
+ * Liens entre notes (comme Obsidian) : [[Titre]], [[Titre|texte affiché]], et
+ * ![[Titre]] seul sur sa ligne pour intégrer une autre note (options.integrer).
+ *
+ * Markdown.rendre(texte, { casesActives, integrer }) renvoie un DocumentFragment.
  * Chaque case à cocher porte data-ligne : le numéro de sa ligne dans le texte.
  */
 const Markdown = (() => {
@@ -20,6 +23,7 @@ const Markdown = (() => {
   const RE_CASE = /^\[([ xX])\]\s+/;
   const RE_CODE = /^\s*```/;
   const RE_CITATION = /^\s*>/;
+  const RE_INTEGRE = /^\s*!\[\[([^\[\]|\n]+?)(?:\|([^\[\]\n]*))?\]\]\s*$/;
 
   const RE_EN_LIGNE = new RegExp([
     '`([^`]+)`',                                      // 1 : code
@@ -32,6 +36,7 @@ const Markdown = (() => {
     '<br\\s*\\/?>',                                    // retour à la ligne (tableaux)
     '(https?:\\/\\/[^\\s<>()]*[^\\s<>().,;:!?\'"])',   // 10 : adresse web seule
     '\\\\([\\\\`*_\\[\\]()#+\\-.!|~<>])',              // 11 : caractère échappé, affiché tel quel
+    '(!?)\\[\\[([^\\[\\]|\\n]+?)(?:\\|([^\\[\\]\\n]*))?\\]\\]',   // 12, 13, 14 : lien vers une note
   ].join('|'), 'g');
 
   function creer(balise, classe) {
@@ -88,11 +93,53 @@ const Markdown = (() => {
         lien(m[10], m[10], parent, false, 'nue');
       } else if (m[11] !== undefined) {
         parent.append(m[11]);
+      } else if (m[13] !== undefined) {
+        parent.append(lienNote(m[13], m[14], m[12] === '!'));
       } else {
         parent.append(creer('br'));
       }
     }
     if (dernier < texte.length) parent.append(texte.slice(dernier));
+  }
+
+  /** Lien vers une autre note : la cible est un titre, résolu par app.js au clic. */
+  function lienNote(cible, alias, integre) {
+    const a = creer('a', 'wikilien');
+    a.href = '#';
+    a.dataset.cible = cible.trim();
+    if (alias !== undefined) a.dataset.alias = alias;
+    if (integre) a.dataset.integre = '';
+    a.textContent = alias !== undefined && alias.trim() ? alias : cible.trim();
+    return a;
+  }
+
+  /** Bloc ![[Titre]] : le contenu de l'autre note, en lecture seule (un seul niveau). */
+  function noteIntegree(cible, alias, options) {
+    const bloc = creer('div', 'note-integree');
+    bloc.contentEditable = 'false';
+    bloc.dataset.integre = '';
+    bloc.dataset.cible = cible.trim();
+    if (alias !== undefined) bloc.dataset.alias = alias;
+    const entete = creer('div', 'note-integree-titre');
+    entete.append(lienNote(cible, alias, false));
+    const corps = creer('div', 'note-integree-corps');
+    bloc.append(entete, corps);
+    remplirIntegree(bloc, options.integrer);
+    return bloc;
+  }
+
+  /** (Re)remplit un bloc intégré ; integrer(titre) → texte, null (absente) ou undefined (pas encore chargé). */
+  function remplirIntegree(bloc, integrer) {
+    const corps = bloc.querySelector('.note-integree-corps');
+    if (!corps) return;
+    const texte = integrer ? integrer(bloc.dataset.cible) : undefined;
+    bloc.classList.toggle('en-attente', texte === undefined);
+    bloc.classList.toggle('absente', texte === null);
+    if (typeof texte === 'string') {
+      corps.replaceChildren(rendre(texte, { dansIntegree: true }));
+    } else {
+      corps.textContent = texte === null ? 'Cette note n\'existe pas.' : 'Chargement…';
+    }
   }
 
   function entourer(balise, texte) {
@@ -127,7 +174,7 @@ const Markdown = (() => {
   function debutBloc(lignes, i) {
     const t = lignes[i].t;
     return RE_CODE.test(t) || RE_TITRE.test(t) || RE_REGLE.test(t) || RE_CITATION.test(t)
-      || RE_LISTE.test(t) || estTableau(lignes, i);
+      || RE_LISTE.test(t) || RE_INTEGRE.test(t) || estTableau(lignes, i);
   }
 
   /** lignes : [{ t: texte, n: numéro de ligne dans la note }] */
@@ -155,6 +202,9 @@ const Markdown = (() => {
         i++;
       } else if (RE_REGLE.test(t)) {
         parent.append(creer('hr'));
+        i++;
+      } else if ((m = t.match(RE_INTEGRE)) && !options.dansIntegree) {
+        parent.append(noteIntegree(m[1], m[2], options));
         i++;
       } else if (estTableau(lignes, i)) {
         i = tableau(lignes, i, parent);
@@ -365,6 +415,8 @@ const Markdown = (() => {
       // data-source : adresse d'origine d'une pièce jointe affichée en ligne (voir app.js).
       return `![${alt}](${cheminMarkdown(noeud.dataset.source || noeud.getAttribute('src'), options)})`;
     }
+    if (noeud.classList.contains('note-integree')) return '\n' + lienNoteMd(noeud) + '\n';
+    if (b === 'A' && noeud.dataset.cible !== undefined) return lienNoteMd(noeud);
     if (b === 'A') {
       const href = noeud.getAttribute('href') || '';
       const texte = enLigneMd(noeud, options);
@@ -384,6 +436,23 @@ const Markdown = (() => {
       return interieur ? '\n' + interieur + '\n' : '';
     }
     return enLigneMd(noeud, options); // span, font, mark, u…
+  }
+
+  /** [[cible]], [[cible|texte]] ou ![[…]] (lien ou bloc intégré). */
+  function lienNoteMd(noeud) {
+    const cible = noeud.dataset.cible.replace(/[\[\]|\n]/g, '');
+    const integre = noeud.dataset.integre !== undefined ? '!' : '';
+    let texte;
+    if (noeud.classList.contains('note-integree')) texte = noeud.dataset.alias;
+    else {
+      texte = noeud.textContent.replace(/[\[\]|\n]/g, '');
+      if (texte === cible) {
+        // Forme d'origine gardée : [[A]] reste [[A]], [[A|]] reste [[A|]].
+        if (noeud.dataset.alias === undefined) texte = undefined;
+        else if (noeud.dataset.alias === '') texte = '';
+      }
+    }
+    return integre + '[[' + cible + (texte !== undefined ? '|' + texte : '') + ']]';
   }
 
   /** Un paragraphe : chaque ligne nettoyée et protégée. */
@@ -438,6 +507,7 @@ const Markdown = (() => {
 
   function blocMd(element, options) {
     const b = element.tagName;
+    if (element.classList.contains('note-integree')) return lienNoteMd(element);
     if (/^H[1-6]$/.test(b)) {
       const texte = enLigneMd(element, options).replace(/\s*\n\s*/g, ' ').trim();
       return texte ? '#'.repeat(Number(b[1])) + ' ' + texte : '';
@@ -487,5 +557,5 @@ const Markdown = (() => {
     return depuisBlocs(copie, options).replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  return { rendre, depuisDom };
+  return { rendre, depuisDom, remplirIntegree };
 })();

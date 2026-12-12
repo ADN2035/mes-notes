@@ -30,7 +30,9 @@ const Editeur = (() => {
       aplatirParagraphes();
       normaliserTaches();
       changer();
+      suivreCompletion();
     });
+    zone.addEventListener('blur', () => setTimeout(fermerCompletion, 150));
     zone.addEventListener('change', (e) => {
       if (e.target.matches('input[type="checkbox"]')) {
         e.target.closest('li')?.classList.toggle('faite', e.target.checked);
@@ -78,7 +80,8 @@ const Editeur = (() => {
     arreterDictee();
     lectureSeule = lecture;
     modeSource = false;
-    zone.replaceChildren(Markdown.rendre(markdown || '', { casesActives: !lecture }));
+    fermerCompletion();
+    zone.replaceChildren(Markdown.rendre(markdown || '', { casesActives: !lecture, integrer: options.integrer }));
     if (!lecture && !zone.firstChild) zone.append(paragrapheVide());
     zone.contentEditable = lecture ? 'false' : 'true';
     zone.hidden = false;
@@ -97,6 +100,14 @@ const Editeur = (() => {
     return Markdown.depuisDom(zone, { prefixe: options.prefixe?.() || '' });
   }
 
+  /** Remplace tout le contenu (ex. « Relier » une note apparentée) ; compte comme une modification. */
+  function remplacerContenu(markdown) {
+    if (lectureSeule) return;
+    if (modeSource) source.value = markdown;
+    else zone.replaceChildren(Markdown.rendre(markdown, { casesActives: true, integrer: options.integrer }));
+    changer();
+  }
+
   function estSale() { return sale; }
   function marquerPropre() { sale = false; }
   function enModeSource() { return modeSource; }
@@ -111,7 +122,7 @@ const Editeur = (() => {
       modeSource = true;
       source.focus();
     } else {
-      zone.replaceChildren(Markdown.rendre(source.value, { casesActives: !lectureSeule }));
+      zone.replaceChildren(Markdown.rendre(source.value, { casesActives: !lectureSeule, integrer: options.integrer }));
       source.hidden = true;
       zone.hidden = false;
       barre.classList.remove('desactivee');
@@ -480,6 +491,7 @@ const Editeur = (() => {
   /* ---------- Clavier et liens ---------- */
 
   function touche(e) {
+    if (toucheCompletion(e)) return;
     const cmd = e.metaKey || e.ctrlKey;
     if (e.key === 'Escape' && dicteeActive) {
       e.preventDefault();
@@ -511,11 +523,132 @@ const Editeur = (() => {
   function clicLien(e) {
     const lien = e.target.closest('a[href]');
     if (!lien) return;
+    // Lien vers une autre note : un simple clic l'ouvre (comme dans Obsidian).
+    if (lien.dataset.cible !== undefined) {
+      e.preventDefault();
+      options.ouvrirLien?.(lien.dataset.cible);
+      return;
+    }
     // Dans une note modifiable, un clic place le curseur ; Cmd + clic ouvre le lien.
     if (lectureSeule || e.metaKey || e.ctrlKey) {
       e.preventDefault();
       window.open(lien.href, '_blank', 'noopener');
     }
+  }
+
+  /* ---------- Liens entre notes : autocomplétion de [[ ---------- */
+
+  let completion = null; // { boite, elements, choix, requete }
+
+  /** Après une frappe : « [[début du titre » juste avant le curseur ouvre la liste des titres. */
+  function suivreCompletion() {
+    if (lectureSeule || modeSource || !options.titres) return fermerCompletion();
+    const m = texteAvantCurseur().match(/\[\[([^\[\]|\n]{0,80})$/);
+    if (!m) return fermerCompletion();
+    const requete = m[1];
+    const elements = options.titres(requete);
+    const sansAccents = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    if (requete.trim() && !elements.some((t) => sansAccents(t.titre) === sansAccents(requete))) {
+      elements.push({ titre: requete.trim(), nouvelle: true });
+    }
+    if (!elements.length) return fermerCompletion();
+    if (!completion) {
+      const boite = document.createElement('div');
+      boite.className = 'completion';
+      boite.setAttribute('role', 'listbox');
+      boite.setAttribute('aria-label', 'Notes à relier');
+      boite.addEventListener('mousedown', (e) => e.preventDefault()); // garder le curseur dans la note
+      boite.addEventListener('click', (e) => {
+        const option = e.target.closest('[data-index]');
+        if (option) choisirCompletion(Number(option.dataset.index));
+      });
+      document.body.append(boite);
+      completion = { boite };
+    }
+    Object.assign(completion, { elements, requete, choix: 0 });
+    afficherCompletion();
+  }
+
+  function afficherCompletion() {
+    const { boite, elements, choix } = completion;
+    boite.replaceChildren(...elements.map((t, i) => {
+      const option = document.createElement('div');
+      option.className = 'completion-option' + (i === choix ? ' choisie' : '');
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(i === choix));
+      option.dataset.index = i;
+      const titre = document.createElement('span');
+      titre.textContent = t.nouvelle ? `Lien vers « ${t.titre} » (nouvelle note)` : t.titre;
+      option.append(titre);
+      if (t.carnet) {
+        const carnet = document.createElement('small');
+        carnet.textContent = t.carnet;
+        option.append(carnet);
+      }
+      return option;
+    }));
+    const selection = document.getSelection();
+    if (!selection.rangeCount) return;
+    let rect = selection.getRangeAt(0).getBoundingClientRect();
+    if (!rect.height) rect = (selection.anchorNode.nodeType === Node.ELEMENT_NODE ? selection.anchorNode : selection.anchorNode.parentElement).getBoundingClientRect();
+    boite.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - boite.offsetWidth - 8)) + 'px';
+    const bas = rect.bottom + 4;
+    boite.style.top = (bas + boite.offsetHeight > window.innerHeight ? Math.max(8, rect.top - boite.offsetHeight - 4) : bas) + 'px';
+    boite.querySelector('.choisie')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function fermerCompletion() {
+    completion?.boite.remove();
+    completion = null;
+  }
+
+  /** Touches pendant que la liste est ouverte. Renvoie true si la touche a été prise. */
+  function toucheCompletion(e) {
+    if (!completion) return false;
+    const n = completion.elements.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      completion.choix = (completion.choix + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      afficherCompletion();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      choisirCompletion(completion.choix);
+    } else if (e.key === 'Escape') {
+      fermerCompletion();
+    } else {
+      return false;
+    }
+    e.preventDefault();
+    return true;
+  }
+
+  /** Remplace « [[début » par un lien vers la note choisie. */
+  function choisirCompletion(index) {
+    const choix = completion?.elements[index];
+    const longueur = completion ? completion.requete.length + 2 : 0;
+    fermerCompletion();
+    if (!choix) return;
+    const selection = document.getSelection();
+    if (!selection.rangeCount) return;
+    const curseur = selection.getRangeAt(0);
+    const noeud = curseur.startContainer;
+    if (noeud.nodeType !== Node.TEXT_NODE || curseur.startOffset < longueur) return;
+    const plage = document.createRange();
+    plage.setStart(noeud, curseur.startOffset - longueur);
+    plage.setEnd(noeud, curseur.startOffset);
+    selection.removeAllRanges();
+    selection.addRange(plage);
+    const lien = document.createElement('a');
+    lien.className = 'wikilien';
+    lien.href = '#';
+    lien.dataset.cible = choix.titre;
+    lien.textContent = choix.titre;
+    // Le lien suivi d'une espace, pour que la suite du texte ne s'écrive pas dans le lien.
+    document.execCommand('insertHTML', false, lien.outerHTML + '\u00a0');
+    changer();
+  }
+
+  /** Remplit les notes intégrées ![[ ]] restées en attente (contenus chargés après l'affichage). */
+  function remplirIntegrees() {
+    for (const bloc of zone.querySelectorAll('.note-integree')) Markdown.remplirIntegree(bloc, options.integrer);
   }
 
   /* ---------- Surlignage des mots recherchés ---------- */
@@ -772,5 +905,5 @@ const Editeur = (() => {
     return plage.toString();
   }
 
-  return { initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus, arreterDictee };
+  return { initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus, arreterDictee, remplirIntegrees, remplacerContenu };
 })();

@@ -594,3 +594,149 @@ mark, .surlignage { background: var(--surlignage); color: inherit; border-radius
 .btn-lien:hover { color: var(--accent); }
 .connexion-erreur { margin: 0; color: var(--danger); font-size: 0.9rem; }
 #dialogue-connexion code { font-size: 0.9em; }
+
+/* ---------- Liens entre notes, graphe, ouverture rapide (comme Obsidian) ---------- */
+
+:root {
+  /* Couleurs des piles dans le graphe */
+  --graphe-1: #4f46e5; --graphe-2: #0891b2; --graphe-3: #16a34a; --graphe-4: #d97706;
+  --graphe-5: #db2777; --graphe-6: #7c3aed; --graphe-7: #dc2626; --graphe-8: #0d9488;
+  --graphe-autre: #9ca3af;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --graphe-1: #818cf8; --graphe-2: #22d3ee; --graphe-3: #4ade80; --graphe-4: #fbbf24;
+    --graphe-5: #f472b6; --graphe-6: #a78bfa; --graphe-7: #f87171; --graphe-8: #2dd4bf;
+    --graphe-autre: #6b7280;
+  }
+}
+
+.nouvelle-groupe { display: flex; gap: 2px; }
+.nouvelle-groupe .btn-nouvelle { flex: 1; border-radius: 8px 0 0 8px; }
+.btn-nouvelle-options { padding: 8px 10px; border-radius: 0 8px 8px 0; }
+.liste-titre-ligne h2 { flex: 1; }
+.nav-bascule-vide { width: 20px; flex-shrink: 0; }
+
+/* Liens [[ ]] dans la note */
+.zone a.wikilien {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  cursor: pointer;
+}
+.zone a.wikilien:hover { border-bottom-color: var(--accent); background: var(--accent-clair); border-radius: 3px; }
+
+/* Note intégrée ![[ ]] */
+.note-integree {
+  margin: 0 0 0.9em;
+  padding: 10px 14px;
+  border: 1px solid var(--bordure);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--fond);
+  user-select: text;
+}
+.note-integree-titre { margin-bottom: 6px; font-size: 0.8rem; font-weight: 600; }
+.note-integree-corps > :last-child { margin-bottom: 0; }
+.note-integree.en-attente .note-integree-corps, .note-integree.absente .note-integree-corps { color: var(--texte-doux); font-style: italic; font-size: 0.9rem; }
+
+/* Autocomplétion de [[ */
+.completion {
+  position: fixed;
+  z-index: 30;
+  width: min(360px, calc(100vw - 16px));
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  font-size: 0.88rem;
+}
+.completion-option { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.completion-option small { color: var(--texte-doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.completion-option.choisie, .completion-option:hover { background: var(--accent-clair); }
+
+/* Panneau sous la note */
+.panneau-liens {
+  max-height: 34vh;
+  overflow-y: auto;
+  padding: 6px 24px 10px;
+  border-top: 1px solid var(--bordure);
+  font-size: 0.86rem;
+}
+.liens-section summary { padding: 6px 0; font-weight: 600; color: var(--texte-doux); cursor: pointer; }
+.liens-section summary:hover { color: var(--texte); }
+.liens-vide { margin: 0 0 6px; color: var(--texte-doux); font-size: 0.82rem; }
+.liens-liste { list-style: none; margin: 0 0 6px; padding: 0; }
+.liens-element {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.liens-element:hover { background: var(--fond); }
+.liens-titre {
+  padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600;
+  text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.liens-titre:hover { text-decoration: underline; }
+.liens-contexte { grid-column: 1; margin: 0; color: var(--texte-doux); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liens-element .btn-petit { grid-column: 2; grid-row: 1 / span 2; }
+.btn-petit { padding: 4px 10px; font-size: 0.8rem; }
+
+/* Ouverture rapide */
+.dialogue-ouvrir { width: min(540px, calc(100vw - 32px)); }
+.dialogue-ouvrir .recherche { width: 100%; margin-bottom: 8px; }
+.ouvrir-liste { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.ouvrir-element { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.ouvrir-element small { color: var(--texte-doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.ouvrir-element.choisi, .ouvrir-element:hover { background: var(--accent-clair); }
+.ouvrir-element-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ouvrir-nouvelle { color: var(--accent); font-weight: 600; }
+.ouvrir-vide { padding: 8px 10px; color: var(--texte-doux); }
+.dialogue .ouvrir-aide { margin: 10px 0 0; font-size: 0.78rem; }
+
+/* Graphe */
+.vue-graphe {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--texte);
+}
+.graphe-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--bordure);
+}
+.graphe-entete h2 { margin: 0; font-size: 1.05rem; flex: 1 1 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graphe-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 0.85rem; }
+.graphe-options select { max-width: 220px; padding: 5px 8px; border: 1px solid var(--bordure); border-radius: 6px; background: var(--fond); color: var(--texte); }
+.graphe-options .case-option { color: var(--texte-doux); }
+.graphe-boutons { display: flex; gap: 4px; }
+.graphe-canvas { flex: 1; min-height: 0; width: 100%; cursor: grab; touch-action: none; }
+.graphe-info { position: absolute; left: 16px; bottom: 10px; margin: 0; font-size: 0.78rem; color: var(--texte-doux); pointer-events: none; }
+.graphe-legende {
+  position: absolute; right: 16px; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px;
+  max-width: 60%; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--texte-doux); pointer-events: none;
+}
+.graphe-legende li { display: flex; align-items: center; gap: 5px; }
+.graphe-pastille { width: 9px; height: 9px; border-radius: 50%; }
+body.graphe-ouvert { overflow: hidden; }
+
+@media (max-width: 700px) {
+  .panneau-liens { padding-left: 16px; padding-right: 16px; }
+  .graphe-options { font-size: 0.8rem; }
+  .graphe-legende { position: static; max-width: none; justify-content: flex-start; padding: 6px 16px 10px; }
+  .graphe-info { position: static; padding: 4px 16px 0; }
+}

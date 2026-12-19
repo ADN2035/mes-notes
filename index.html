@@ -139,6 +139,11 @@
         </div>
         <button id="btn-palette" class="pilule" type="button" aria-haspopup="dialog" title="Chercher une note ou une commande (Cmd + K)"><svg class="ic" aria-hidden="true"><use href="#i-chercher"/></svg><span class="pilule-texte">Chercher ou aller à…</span><kbd>⌘K</kbd></button>
         <div class="barre-droite">
+          <!-- ∴ qui pense : les trois points tournent pendant que l'app travaille -->
+          <span id="pensee" class="pensee" aria-hidden="true" hidden>
+            <svg class="pensee-signe" viewBox="0 0 20 20"><g><circle cx="10" cy="4.5" r="2"/><circle cx="4.5" cy="14" r="2"/><circle cx="15.5" cy="14" r="2"/></g></svg>
+            <span id="pensee-verbe" class="pensee-verbe"></span>
+          </span>
           <span id="statut" class="statut" role="status" aria-live="polite"></span>
           <button id="btn-info" class="btn-icone" type="button" aria-expanded="false" aria-controls="panneau-info" title="Carnet, tags et dates de la note" aria-label="Informations sur la note" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></button>
           <button id="btn-theme" class="btn-icone" type="button" title="Thème : automatique" aria-label="Thème : automatique"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
@@ -148,17 +153,21 @@
 
       <p id="alerte" class="alerte" role="alert" hidden></p>
 
-      <div id="dictee" class="dictee" role="status" aria-live="polite" hidden>
-        <span class="dictee-point" aria-hidden="true"></span>
+      <!-- Dictée : le texte provisoire s'écrit au crayon dans la note ; ce bandeau n'est lu que par les lecteurs d'écran -->
+      <div id="dictee" class="dictee lecteur-seul" role="status" aria-live="polite" hidden>
         <span id="dictee-texte" class="dictee-texte">Je vous écoute…</span>
-        <button type="button" id="dictee-arreter" class="btn btn-secondaire">Arrêter</button>
       </div>
 
       <div id="page" class="page">
         <!-- Premier écran : une salutation et une page blanche -->
         <section id="accueil" class="accueil" aria-labelledby="salutation">
           <h1 id="salutation" class="salutation">Bonjour.</h1>
-          <textarea id="accueil-ecrire" class="accueil-ecrire" rows="1" placeholder="Écrire…" aria-label="Commencer une nouvelle note : la première ligne devient son titre" spellcheck="true"></textarea>
+          <div class="accueil-page">
+            <!-- Une question écrite un jour dans une note, rendue comme invite -->
+            <p id="accueil-invite" class="accueil-invite" aria-hidden="true" hidden></p>
+            <textarea id="accueil-ecrire" class="accueil-ecrire" rows="1" placeholder="Écrire…" aria-label="Commencer une nouvelle note : la première ligne devient son titre" spellcheck="true"></textarea>
+          </div>
+          <button id="accueil-source" class="accueil-source" type="button" hidden></button>
           <div class="accueil-pied">
             <button id="btn-jour-accueil" class="lien-discret lien-jour" type="button">Note du jour</button>
             <button id="btn-recentes" class="lien-discret" type="button" aria-expanded="false" aria-controls="accueil-recentes">Récemment</button>
@@ -168,6 +177,9 @@
 
         <article id="note" class="note" hidden>
           <div class="note-feuille">
+            <!-- Le fil du raisonnement : les notes suivies de lien en lien -->
+            <nav id="fil" class="fil" aria-label="Chemin suivi de lien en lien" hidden></nav>
+            <div id="trace" class="trace" aria-hidden="true" hidden></div>
             <div id="bandeau-corbeille" class="bandeau-corbeille" hidden>
               <span>Cette note est dans la corbeille.</span>
               <button type="button" id="btn-restaurer" class="btn btn-primary">Restaurer</button>

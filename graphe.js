@@ -7,7 +7,7 @@
  * quand tout est stable. Glisser une note, déplacer la vue, zoomer (molette
  * ou deux doigts), survoler pour lire un titre, cliquer pour ouvrir.
  *
- * Graphe.afficher(canvas, { noeuds, aretes }, { couleur(noeud), surClic(id), centre })
+ * Graphe.afficher(canvas, { noeuds, aretes }, { couleur(noeud), opacite(noeud), surClic(id), centre })
  * Graphe.arreter()
  */
 const Graphe = (() => {
@@ -242,7 +242,7 @@ const Graphe = (() => {
 
     // Notes
     for (const d of noeuds) {
-      ctx.globalAlpha = eteint(d) ? 0.2 : 1;
+      ctx.globalAlpha = (eteint(d) ? 0.2 : 1) * (options.opacite ? options.opacite(d) : 1);
       ctx.fillStyle = options.couleur ? options.couleur(d) : couleurs.accent;
       ctx.beginPath();
       ctx.arc(d.x, d.y, d.rayon, 0, Math.PI * 2);

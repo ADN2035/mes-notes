@@ -106,6 +106,12 @@ const el = {
   menu: document.getElementById('menu'),
   piedEnLigne: document.getElementById('pied-en-ligne'),
   etatSynchro: document.getElementById('etat-synchro'),
+  pensee: document.getElementById('pensee'),
+  penseeVerbe: document.getElementById('pensee-verbe'),
+  fil: document.getElementById('fil'),
+  trace: document.getElementById('trace'),
+  accueilInvite: document.getElementById('accueil-invite'),
+  accueilSource: document.getElementById('accueil-source'),
   btnDeconnecter: document.getElementById('btn-deconnecter'),
   dialogueConnexion: document.getElementById('dialogue-connexion'),
   formConnexion: document.getElementById('form-connexion'),
@@ -159,10 +165,21 @@ let minuteurLiens = null;
 const CLE_TAGS_REPLIES = 'mes-notes-tags-replies';
 const tagsReplies = new Set(JSON.parse(localStorage.getItem(CLE_TAGS_REPLIES) || '[]'));
 const CLE_LIENS_OUVERTS = 'mes-notes-liens-ouverts';
-const sectionsLiensOuvertes = new Set(JSON.parse(localStorage.getItem(CLE_LIENS_OUVERTS) || '["retroliens","apparentees"]'));
+const sectionsLiensOuvertes = new Set(JSON.parse(localStorage.getItem(CLE_LIENS_OUVERTS) || '["retroliens","suites","apparentees"]'));
 const CARNET_JOURNAL = 'Journal';
 const PILE_JOURNAL = 'À ouvrir maintenant';
 const CARNET_MODELES = 'Modèles';
+
+// Le fil du raisonnement : les notes suivies de lien en lien (ids), et comment la prochaine s'ouvre.
+let fil = [];
+let origineOuverture = null; // 'lien' | 'fil' | null
+// Patine et « Vous étiez ici » : gardés dans ce navigateur seulement (jamais dans les notes).
+const CLE_OUVERTURES = 'mes-notes-ouvertures';
+const CLE_POSITIONS = 'mes-notes-positions';
+const ouvertures = lireStockage(CLE_OUVERTURES); // id → date de dernière ouverture (ISO)
+const positions = lireStockage(CLE_POSITIONS);   // id → [caractère du curseur, défilement, date]
+let encreEnAttente = [];      // lots d'encre fraîche pas encore à l'abri
+let invite = null;            // question du jour sur l'accueil : { texte, id }
 
 /* ---------- Échanges avec le serveur ---------- */
 
@@ -242,6 +259,92 @@ function afficherAlerte(message, type = 'erreur') {
   if (message && type === 'info') minuteurAlerte = setTimeout(() => { el.alerte.hidden = true; }, 5000);
 }
 
+function lireStockage(cle) {
+  try {
+    const valeur = JSON.parse(localStorage.getItem(cle) || '{}');
+    return valeur && typeof valeur === 'object' && !Array.isArray(valeur) ? valeur : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Garde au plus `max` entrées, les plus récentes d'après date(valeur). */
+function ecrireStockage(cle, objet, date, max = 400) {
+  const entrees = Object.entries(objet);
+  if (entrees.length > max) {
+    entrees.sort((a, b) => (date(b[1]) > date(a[1]) ? 1 : -1));
+    for (const [id] of entrees.slice(max)) delete objet[id];
+  }
+  try {
+    localStorage.setItem(cle, JSON.stringify(objet));
+  } catch { /* stockage plein : ce n'est qu'un confort */ }
+}
+
+// ∴ qui pense : les trois points tournent pendant que l'app travaille, avec un verbe de chercheur.
+const VERBES_PENSEE = {
+  rassembler: 'je rassemble…',
+  chercher: 'je cherche…',
+  relier: 'je relie…',
+  deduire: 'je déduis…',
+  envoyer: 'j\u2019envoie…',
+};
+const travaux = new Map();
+let minuteurPensee = null;
+
+/** Signale un travail en cours ; renvoie la fonction à appeler quand il est fini. */
+function penser(verbe) {
+  const jeton = Symbol(verbe);
+  travaux.set(jeton, verbe);
+  majPensee();
+  return () => {
+    travaux.delete(jeton);
+    majPensee();
+  };
+}
+
+function majPensee() {
+  clearTimeout(minuteurPensee);
+  if (!travaux.size) {
+    el.pensee.classList.remove('visible');
+    minuteurPensee = setTimeout(() => { if (!travaux.size) el.pensee.hidden = true; }, 320);
+    return;
+  }
+  const verbe = [...travaux.values()].at(-1);
+  // Une attente très courte ne mérite pas d'être montrée.
+  minuteurPensee = setTimeout(() => {
+    if (!travaux.size) return;
+    el.penseeVerbe.textContent = VERBES_PENSEE[verbe] || verbe;
+    el.pensee.hidden = false;
+    requestAnimationFrame(() => el.pensee.classList.add('visible'));
+  }, el.pensee.hidden ? 350 : 0);
+}
+
+/** L'état de l'enregistrement. Avec l'encre fraîche, c'est le texte qui le dit : le message n'est lu que par les lecteurs d'écran. */
+function afficherStatut(texte, discret = Editeur.encrePossible()) {
+  el.statut.textContent = texte;
+  el.statut.classList.toggle('lecteur-seul', discret && !!texte);
+}
+
+/** Toutes les encres fraîches à l'abri sèchent. */
+function secherEncre() {
+  for (const lot of encreEnAttente.splice(0)) Editeur.secherEncre(lot);
+}
+
+/** Une bulle avec un bouton « Annuler », plutôt qu'une question avant d'agir. */
+function afficherAnnulation(message, annuler) {
+  clearTimeout(minuteurAlerte);
+  const bouton = creer('button', 'alerte-action', 'Annuler');
+  bouton.type = 'button';
+  bouton.addEventListener('click', () => {
+    el.alerte.hidden = true;
+    annuler();
+  }, { once: true });
+  el.alerte.replaceChildren(creer('span', null, message), bouton);
+  el.alerte.classList.add('info');
+  el.alerte.hidden = false;
+  minuteurAlerte = setTimeout(() => { el.alerte.hidden = true; }, 7000);
+}
+
 function creer(balise, classe, texte) {
   const element = document.createElement(balise);
   if (classe) element.className = classe;
@@ -304,11 +407,12 @@ function saisir({ titre, libelle, valeur = '', bouton = 'Valider' }) {
 /* ---------- Données ---------- */
 
 async function chargerTout() {
+  const fin = penser('rassembler');
   const [listeNotes, carnets, notesCorbeille] = await Promise.all([
     api('GET', '/api/notes'),
     api('GET', '/api/carnets'),
     api('GET', '/api/corbeille'),
-  ]);
+  ]).finally(fin);
   notes = listeNotes;
   carnetsServeur = carnets.carnets.map((c) => c.nom);
   piles = carnets.piles || [];
@@ -702,6 +806,8 @@ function creerElementNote(note) {
   titre.append(texteTitre);
 
   li.append(titre);
+  const age = vue.type === 'corbeille' ? 0 : patine(note);
+  if (age) li.dataset.patine = String(age);
   // Rien que le titre ; pendant une recherche, le passage où les mots ont été trouvés.
   if (recherche.texte && note.extrait) {
     const extrait = creer('p', 'note-item-extrait');
@@ -710,6 +816,18 @@ function creerElementNote(note) {
   }
   if (vue.type === 'corbeille') li.title = 'Supprimée le ' + dateLongue(note.supprime);
   return li;
+}
+
+/**
+ * La patine : une note qu'on n'a pas ouverte depuis longtemps a une encre plus pâle et plus chaude.
+ * 0 (moins de 45 jours) à 3 (plus d'un an et demi). Sans ouverture connue sur cet appareil, sa date de modification.
+ */
+function patine(note) {
+  const reference = ouvertures[note.id] || note.modifie || note.cree;
+  const temps = reference ? Date.parse(reference) : NaN;
+  if (Number.isNaN(temps)) return 0;
+  const jours = (Date.now() - temps) / 86400000;
+  return jours < 45 ? 0 : jours < 180 ? 1 : jours < 540 ? 2 : 3;
 }
 
 function afficherListe() {
@@ -799,6 +917,8 @@ function afficherNote() {
   });
   el.statut.textContent = '';
   el.btnGrapheLocal.hidden = corbeilleOuverte;
+  afficherFil();
+  viderMurmure();
   afficherPanneauLiens();
   if (!corbeilleOuverte) chargerContenus().catch(() => {});
 }
@@ -820,12 +940,16 @@ function ajusterTitre() {
 }
 
 async function ouvrirNote(id) {
+  const origine = origineOuverture;
+  origineOuverture = null;
   if (petitEcran.matches) fermerVolets();
   if (noteActive && noteActive.id === id) {
     if (!el.vueGraphe.hidden) fermerGraphe();
     el.app.dataset.ecran = 'note';
     return;
   }
+  memoriserPosition();
+  const depuis = noteActive && !noteActive.dansCorbeille ? noteActive.id : null;
   await enregistrerMaintenant();
   try {
     if (vue.type === 'corbeille') {
@@ -837,9 +961,115 @@ async function ouvrirNote(id) {
     afficherAlerte('Impossible d\'ouvrir la note : ' + e.message);
     return;
   }
+  if (!noteActive.dansCorbeille) {
+    ouvertures[id] = new Date().toISOString();
+    ecrireStockage(CLE_OUVERTURES, ouvertures, (v) => v);
+  }
+  majFil(origine, depuis, id);
+  murmuresRelies.clear();
   afficherNote();
   marquerActive();
   el.app.dataset.ecran = 'note';
+  reprendrePosition();
+}
+
+/* --- Le fil du raisonnement --- */
+
+function majFil(origine, depuis, vers) {
+  if (origine !== 'lien' && origine !== 'fil') {
+    fil = [];
+    return;
+  }
+  const deja = fil.indexOf(vers);
+  if (deja >= 0) {
+    fil = fil.slice(0, deja + 1); // retour sur le chemin déjà suivi
+    return;
+  }
+  if (!fil.length || fil[fil.length - 1] !== depuis) fil = depuis ? [depuis] : [];
+  fil.push(vers);
+}
+
+function afficherFil() {
+  const n = noteActive;
+  const parId = new Map(notes.map((x) => [x.id, x]));
+  if (n) fil = fil.filter((id) => id === n.id || parId.has(id));
+  if (!n || n.dansCorbeille || fil.length < 2 || fil[fil.length - 1] !== n.id) {
+    el.fil.hidden = true;
+    el.fil.replaceChildren();
+    return;
+  }
+  const visibles = fil.slice(-5);
+  const morceaux = fil.length > visibles.length ? [creer('span', 'fil-ellipse', '…')] : [];
+  visibles.forEach((id, i) => {
+    if (i || morceaux.length) morceaux.push(creer('span', 'fil-donc', '∴'));
+    const derniere = i === visibles.length - 1;
+    const titre = (derniere ? n.titre : parId.get(id)?.titre) || 'Sans titre';
+    if (derniere) {
+      const ici = creer('span', 'fil-ici', titre);
+      ici.setAttribute('aria-current', 'page');
+      morceaux.push(ici);
+    } else {
+      const etape = creer('button', 'fil-etape', titre);
+      etape.type = 'button';
+      etape.dataset.fil = id;
+      morceaux.push(etape);
+    }
+  });
+  el.fil.replaceChildren(...morceaux);
+  el.fil.hidden = false;
+}
+
+/* --- « Vous étiez ici » : la page revient là où on l'avait laissée --- */
+
+let minuteurPosition = null;
+let minuteurTrace = null;
+
+function memoriserPosition() {
+  clearTimeout(minuteurPosition);
+  const n = noteActive;
+  if (!n || n.dansCorbeille || el.note.hidden) return;
+  const curseur = Editeur.positionCurseur();
+  const avant = positions[n.id];
+  positions[n.id] = [curseur ?? (avant ? avant[0] : 0), Math.round(el.page.scrollTop), Date.now()];
+  ecrireStockage(CLE_POSITIONS, positions, (v) => v[2]);
+}
+
+function programmerPosition() {
+  clearTimeout(minuteurPosition);
+  minuteurPosition = setTimeout(memoriserPosition, 500);
+}
+
+function reprendrePosition() {
+  const n = noteActive;
+  const position = n && positions[n.id];
+  if (!position || n.dansCorbeille || (recherche.termes.length && !recherche.titres)) return;
+  const [curseur, defilement] = position;
+  if (curseur <= 0 && defilement < 40) return;
+  el.page.scrollTop = defilement;
+  const cible = Editeur.plageA(curseur);
+  if (!cible) return;
+  // Pas de clavier qui surgit sur le téléphone, et la liste garde le clavier si on la parcourt aux flèches.
+  if (!petitEcran.matches && !el.colonneListe.contains(document.activeElement)) {
+    el.zone.focus({ preventScroll: true });
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(cible.plage);
+  }
+  const page = el.page.getBoundingClientRect();
+  const r = cible.rect;
+  if (r.top < page.top + 40 || r.bottom > page.bottom - 20) return; // hors de vue : pas de trait
+  const feuille = el.trace.parentElement.getBoundingClientRect();
+  el.trace.style.top = (r.top - feuille.top) + 'px';
+  el.trace.style.height = Math.max(r.height, 18) + 'px';
+  el.trace.hidden = false;
+  el.trace.classList.remove('visible');
+  void el.trace.offsetWidth; // relance l'animation
+  el.trace.classList.add('visible');
+  clearTimeout(minuteurTrace);
+  minuteurTrace = setTimeout(() => {
+    el.trace.hidden = true;
+    el.trace.classList.remove('visible');
+  }, 2600);
 }
 
 function marquerActive() {
@@ -852,6 +1082,9 @@ function marquerActive() {
 
 function fermerNote() {
   Editeur.arreterDictee();
+  memoriserPosition();
+  fil = [];
+  el.fil.hidden = true;
   noteActive = null;
   el.panneauLiens.hidden = true;
   el.note.hidden = true;
@@ -883,7 +1116,7 @@ function modifications() {
 
 function programmerSauvegarde() {
   clearTimeout(minuteurSauvegarde);
-  el.statut.textContent = 'Modifications en cours…';
+  afficherStatut('Modifications en cours…');
   minuteurSauvegarde = setTimeout(() => enregistrerMaintenant(), DELAI_SAUVEGARDE);
 }
 
@@ -898,22 +1131,27 @@ function enregistrerMaintenant(options = {}) {
   }
   // On considère ces changements comme pris en compte tout de suite, pour ne pas les renvoyer.
   Object.assign(note, changements);
+  const lot = changements.contenu !== undefined ? Editeur.lotEncre() : [];
   Editeur.marquerPropre();
-  el.statut.textContent = 'Enregistrement…';
+  afficherStatut('Enregistrement…');
   fileSauvegarde = fileSauvegarde.then(async () => {
     try {
       const resultat = await api('PUT', '/api/notes/' + encodeURIComponent(note.id), changements, options);
       Object.assign(note, resultat);
       remplacerResume(resultat);
+      // L'encre sèche quand le texte est à l'abri : sur le Mac tout de suite, en ligne une fois envoyé sur GitHub.
+      encreEnAttente.push(lot);
+      if (!(EN_LIGNE && DepotGithub.enAttente())) secherEncre();
       if (noteActive === note) {
-        el.statut.textContent = 'Enregistré à ' + formatHeure.format(new Date());
+        afficherStatut('Enregistré à ' + formatHeure.format(new Date()));
         if (el.titre.value.trim() === '' && resultat.titre) el.titre.placeholder = resultat.titre;
         afficherInfos();
       }
       afficherNavigation();
       afficherListe();
     } catch (e) {
-      if (noteActive === note) el.statut.textContent = 'Non enregistré : ' + e.message;
+      encreEnAttente.push(lot); // reste fraîche : pas encore à l'abri
+      if (noteActive === note) afficherStatut('Non enregistré : ' + e.message, false);
       afficherAlerte('La note n\'a pas pu être enregistrée : ' + e.message);
     }
   });
@@ -1000,20 +1238,24 @@ async function basculerEpingle() {
   }
 }
 
+/**
+ * Pas de « Êtes-vous sûr ? » : la note se replie et part à la corbeille,
+ * et « Annuler » la ramène pendant quelques secondes.
+ */
 async function supprimerNoteActive() {
-  if (!noteActive) return;
+  if (!noteActive || noteActive.dansCorbeille) return;
   const titre = el.titre.value.trim() || 'Sans titre';
-  const ok = await confirmer({
-    titre: 'Mettre cette note à la corbeille ?',
-    texte: `« ${titre} » ira dans la corbeille. Vous pourrez la restaurer à tout moment.`,
-    bouton: 'Mettre à la corbeille',
-  });
-  if (!ok) return;
+  basculerInfo(false);
   await enregistrerMaintenant();
   const id = noteActive.id;
   const suivante = volets.liste ? voisine(id) : null;
+  const vite = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.note.classList.add('se-replie');
   try {
-    await api('DELETE', '/api/notes/' + encodeURIComponent(id));
+    await Promise.all([
+      api('DELETE', '/api/notes/' + encodeURIComponent(id)),
+      new Promise((r) => setTimeout(r, vite ? 0 : 240)),
+    ]);
     retirerResume(id);
     corbeille = await api('GET', '/api/corbeille');
     noteActive = null;
@@ -1021,9 +1263,26 @@ async function supprimerNoteActive() {
     afficherListe();
     if (suivante) await ouvrirNote(suivante);
     else fermerNote();
-    afficherAlerte(`« ${titre} » est dans la corbeille.`, 'info');
+    afficherAnnulation(`« ${titre} » est dans la corbeille.`, () => annulerSuppression(id));
   } catch (e) {
     afficherAlerte('Impossible de supprimer la note : ' + e.message);
+  } finally {
+    el.note.classList.remove('se-replie');
+  }
+}
+
+/** « Annuler » : la note revient à sa place et se rouvre. */
+async function annulerSuppression(id) {
+  try {
+    await enregistrerMaintenant();
+    const note = await api('POST', '/api/corbeille/' + encodeURIComponent(id) + '/restaurer', {});
+    corbeille = corbeille.filter((n) => n.id !== id);
+    remplacerResume(note);
+    afficherNavigation();
+    afficherListe();
+    await ouvrirNoteParId(note.id);
+  } catch (e) {
+    afficherAlerte('Impossible de remettre la note : ' + e.message);
   }
 }
 
@@ -1294,8 +1553,9 @@ async function lancerRecherche() {
   recherche = encours;
   majTriRecherche(!!texte);
   if (texte && vue.type !== 'corbeille') {
+    const fin = penser('chercher');
     try {
-      const resultats = await api('GET', `/api/recherche?q=${encodeURIComponent(texte)}${titres ? '&titres=1' : ''}`);
+      const resultats = await api('GET', `/api/recherche?q=${encodeURIComponent(texte)}${titres ? '&titres=1' : ''}`).finally(fin);
       if (numero !== numeroRecherche) return; // une recherche plus récente est partie (ou effacée)
       encours.resultats = resultats;
     } catch (e) {
@@ -1322,12 +1582,14 @@ function chargerContenus(forcer = false) {
   if (chargementContenus) return chargementContenus;
   if (contenus && !forcer && contenusCharges && Date.now() - contenusCharges < 10000) return Promise.resolve(contenus);
   chargementContenus = (async () => {
+    const fin = penser('relier');
     try {
       contenus = await api('GET', '/api/contenus');
       contenusCharges = Date.now();
       reconstruireLiens(true);
       return contenus;
     } finally {
+      fin();
       chargementContenus = null;
     }
   })();
@@ -1392,7 +1654,10 @@ async function ouvrirNoteParId(id) {
 /** Clic sur un lien [[ ]] : ouvre la note, ou propose de la créer. */
 async function ouvrirLien(cible) {
   const note = resoudreTitre(cible);
-  if (note) return ouvrirNoteParId(note.id);
+  if (note) {
+    origineOuverture = 'lien';
+    return ouvrirNoteParId(note.id);
+  }
   const titre = cible.split('#')[0].trim();
   if (!titre) return;
   const ok = await confirmer({
@@ -1406,11 +1671,12 @@ async function ouvrirLien(cible) {
 
 /* --- Panneau sous la note : rétroliens, mentions non liées, notes apparentées --- */
 
-function sectionLiens(cle, titre, elements, action, vide) {
+function sectionLiens(cle, titre, elements, action, vide, aide) {
   const details = creer('details', 'liens-section');
   details.dataset.section = cle;
   details.open = sectionsLiensOuvertes.has(cle);
   const resume = creer('summary', null, `${titre} (${elements.length})`);
+  if (aide) resume.title = aide;
   details.append(resume);
   if (!elements.length) {
     details.append(creer('p', 'liens-vide', vide));
@@ -1455,7 +1721,11 @@ function afficherPanneauLiens() {
   // Un titre avec [ ] | ou # ne peut pas servir de lien [[ ]] : pas de bouton « Relier » vers lui.
   const titreLiable = !/[[\]|#]/.test(n.titre);
   panneau.replaceChildren(
-    sectionLiens('retroliens', 'Rétroliens', Liens.retroliens(n.id), null, 'Aucune note ne pointe vers celle-ci. Tapez [[ dans une autre note pour en créer.'),
+    murmure(),
+    sectionLiens('retroliens', '∵ parce que', Liens.retroliens(n.id), null,
+      'Aucune note ne mène à celle-ci. Tapez [[ dans une autre note pour en créer.', 'Les notes qui mènent à celle-ci (rétroliens)'),
+    sectionLiens('suites', '∴ donc', Liens.suites(n.id), null,
+      'Cette note ne mène encore à aucune autre. Tapez [[ pour relier une idée.', 'Les notes vers lesquelles celle-ci mène (ses liens [[ ]])'),
     sectionLiens('mentions', 'Mentions non liées', titreLiable ? Liens.mentionsNonLiees(n.id) : [], 'mention', 'Aucune autre note ne cite ce titre.'),
     sectionLiens('apparentees', 'Notes apparentées', Liens.apparentees(n.id).filter((a) => !/[[\]|#]/.test(a.titre)), 'apparentee',
       'Aucune note proche trouvée (calculé sur cet appareil, d\'après les mots en commun).'),
@@ -1497,7 +1767,83 @@ function relierApparentee(id) {
   const derniere = lignes[lignes.length - 1];
   if (/^Voir aussi\s?:/.test(derniere)) lignes[lignes.length - 1] = derniere + ', ' + lien;
   else lignes.push('', 'Voir aussi : ' + lien);
+  const curseur = Editeur.positionCurseur();
   Editeur.remplacerContenu(lignes.join('\n').replace(/^\n+/, ''));
+  const cible = curseur === null ? null : Editeur.plageA(curseur);
+  if (cible) {
+    el.zone.focus({ preventScroll: true });
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(cible.plage);
+  }
+}
+
+/* --- La marge qui murmure : pendant qu'on écrit, les notes que le paragraphe rappelle --- */
+
+let elementMurmure = null;
+let minuteurMurmure = null;
+const murmuresRelies = new Set(); // reliées depuis la marge, pour cette note
+
+function murmure() {
+  if (!elementMurmure) {
+    elementMurmure = creer('div', 'murmure');
+    elementMurmure.setAttribute('aria-live', 'polite');
+    // Le clic ne doit pas sortir le curseur de la note.
+    elementMurmure.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  }
+  return elementMurmure;
+}
+
+function viderMurmure() {
+  clearTimeout(minuteurMurmure);
+  const boite = murmure();
+  boite.classList.remove('visible');
+  boite.dataset.cle = '';
+  boite.replaceChildren();
+}
+
+function programmerMurmure() {
+  clearTimeout(minuteurMurmure);
+  minuteurMurmure = setTimeout(majMurmure, 1200);
+}
+
+function majMurmure() {
+  const n = noteActive;
+  if (!n || n.dansCorbeille || !contenus || !Liens.etat.vocabulaire?.index || Editeur.enModeSource()) return;
+  const texte = Editeur.texteCourant();
+  if (texte.trim().length < 40) return; // trop peu pour en juger : on laisse la marge comme elle est
+  const exclure = new Set([n.id, ...Liens.relies(n.id), ...murmuresRelies]);
+  for (const autre of Liens.etat.notes.values()) if (Liens.estModele(autre)) exclure.add(autre.id);
+  // Déjà relié dans le texte en cours : pas la peine de le rappeler.
+  for (const l of Liens.extraire(texte)) {
+    const id = Liens.resoudre(l.cible);
+    if (id) exclure.add(id);
+  }
+  const trouvees = Liens.proches(texte, { exclure, max: 2 }).filter((t) => !/[[\]|#]/.test(t.titre));
+  const boite = murmure();
+  const cle = trouvees.map((t) => t.id).join(',');
+  if (cle === boite.dataset.cle) return;
+  boite.dataset.cle = cle;
+  if (!trouvees.length) {
+    boite.classList.remove('visible');
+    return;
+  }
+  boite.replaceChildren(...trouvees.map((t) => {
+    const ligne = creer('p', 'murmure-ligne');
+    const ouvrir = creer('button', 'murmure-titre', t.titre || 'Sans titre');
+    ouvrir.type = 'button';
+    ouvrir.dataset.ouvrir = t.id;
+    ouvrir.title = 'Ouvrir cette note';
+    const relier = creer('button', 'murmure-relier', 'relier');
+    relier.type = 'button';
+    relier.dataset.relier = 'murmure';
+    relier.dataset.id = t.id;
+    relier.title = `Ajouter un lien vers « ${t.titre} » à la fin de cette note`;
+    ligne.append(creer('span', 'murmure-donc', '∴ ça rappelle '), ouvrir, ' ', relier);
+    return ligne;
+  }));
+  boite.classList.remove('visible');
+  requestAnimationFrame(() => boite.classList.add('visible'));
 }
 
 /** Après un changement de titre : proposer de mettre à jour les liens [[ancien titre]]. */
@@ -1542,9 +1888,18 @@ async function proposerMajLiens(note, ancien) {
 
 el.panneauLiens.addEventListener('click', (e) => {
   const ouvrir = e.target.closest('[data-ouvrir]');
-  if (ouvrir) return ouvrirNoteParId(ouvrir.dataset.ouvrir);
+  if (ouvrir) {
+    origineOuverture = 'lien';
+    return ouvrirNoteParId(ouvrir.dataset.ouvrir);
+  }
   const relier = e.target.closest('[data-relier]');
   if (!relier) return;
+  if (relier.dataset.relier === 'murmure') {
+    murmuresRelies.add(relier.dataset.id);
+    relierApparentee(relier.dataset.id);
+    viderMurmure();
+    return;
+  }
   if (relier.dataset.relier === 'mention') relierMention(relier.dataset.id);
   else relierApparentee(relier.dataset.id);
 });
@@ -1734,7 +2089,7 @@ function programmerTextePalette() {
   if (ouverture.mode !== 'palette' || normaliser(requete).length < 2) return;
   minuteurPalette = setTimeout(async () => {
     try {
-      const resultats = await api('GET', `/api/recherche?q=${encodeURIComponent(requete)}`);
+      const resultats = await api('GET', `/api/recherche?q=${encodeURIComponent(requete)}`).finally(penser('chercher'));
       if (numero !== numeroPalette || !el.dialogueOuvrir.open) return;
       const choix = ouverture.choix;
       ouverture.texte = resultats;
@@ -1899,6 +2254,15 @@ function couleurNoeud(noeud) {
 }
 
 async function ouvrirGraphe(centre = null) {
+  const fin = penser('deduire');
+  try {
+    await ouvrirGrapheSansAttente(centre);
+  } finally {
+    fin();
+  }
+}
+
+async function ouvrirGrapheSansAttente(centre) {
   fermerVolets();
   basculerInfo(false);
   await enregistrerMaintenant();
@@ -1986,8 +2350,11 @@ function dessinerGraphe() {
   const proches = aretes.length - liens;
   el.grapheInfo.textContent = `${noeuds.length} note${noeuds.length > 1 ? 's' : ''} · ${liens} lien${liens > 1 ? 's' : ''} [[ ]]`
     + (el.grapheApparentees.checked ? ` · ${proches} rapprochement${proches > 1 ? 's' : ''} (pointillés)` : '');
+  const resumes = new Map(notes.map((n) => [n.id, n]));
+  const OPACITES = [1, 0.85, 0.7, 0.55];
   Graphe.afficher(el.grapheCanvas, { noeuds, aretes }, {
     couleur: couleurNoeud,
+    opacite: (noeud) => OPACITES[resumes.has(noeud.id) ? patine(resumes.get(noeud.id)) : 0],
     centre: grapheCentre,
     surClic: async (id) => {
       fermerGraphe();
@@ -2049,7 +2416,11 @@ Editeur.initialiser(
     btnDicter: el.btnDicter, dictee: el.dictee, dicteeTexte: el.dicteeTexte, dicteeArreter: el.dicteeArreter,
   },
   {
-    surChangement: programmerSauvegarde,
+    surChangement: () => {
+      programmerSauvegarde();
+      programmerMurmure();
+      noterFrappe();
+    },
     prefixe: () => (el.carnet.value ? '../' : ''),
     televerser,
     alerte: afficherAlerte,
@@ -2142,7 +2513,73 @@ function salutation() {
 function afficherAccueil() {
   el.salutation.textContent = salutation();
   if (!el.accueilRecentes.hidden) remplirRecentes();
+  afficherInvite();
+  if (!invite && notes.length && !contenus) chargerContenus().then(afficherInvite).catch(() => {});
   ajusterTitre();
+}
+
+/* --- Vos propres questions : la page blanche porte une question écrite un jour dans une note --- */
+
+const CARNETS_SANS_QUESTIONS = new Set(['mes documents', 'modèles', 'textes bibliques']);
+// Comme pour l'export Gemini : rien qui ressemble à des identifiants.
+const RE_TITRE_SENSIBLE = /credential|mot de passe|password|code de confirmation|identifiants?\b/;
+const RE_CONTENU_SENSIBLE = /(mot de passe|password|passwd|\bmdp|identifiant|\blogin|\bpwd|nom d.utilisateur|username)\s*[:=]/;
+
+function questionsDesNotes() {
+  const parId = new Map(notes.map((n) => [n.id, n]));
+  const questions = [];
+  for (const [id, texte] of Object.entries(contenus || {})) {
+    const n = parId.get(id);
+    if (!n || n.url || CARNETS_SANS_QUESTIONS.has((n.carnet || '').toLocaleLowerCase('fr'))) continue;
+    if (RE_TITRE_SENSIBLE.test(normaliser(n.titre || '')) || RE_CONTENU_SENSIBLE.test(normaliser(texte))) continue;
+    const propre = texte.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ');
+    for (const ligne of propre.split('\n')) {
+      if (/^\s*\|/.test(ligne)) continue; // tableau
+      for (const brute of ligne.match(/[^.!?…]*\?/g) || []) {
+        const q = brute.replace(/^[\s>*\-+#\d.)[\]x]+/, '').replace(/[*_`]/g, '').replace(/\s+\?$/, ' ?').trim();
+        if (q.length < 22 || q.length > 130 || !/^\p{Lu}/u.test(q)) continue;
+        if (/https?:|www\.|\[\[|\||@|\d{3,}/.test(q)) continue;
+        // Une parenthèse ou des guillemets ouverts sans être fermés : un morceau de phrase.
+        const compte = (motif) => (q.match(motif) || []).length;
+        if (compte(/\(/g) !== compte(/\)/g) || compte(/"/g) % 2 || compte(/[“«]/g) !== compte(/[”»]/g)) continue;
+        questions.push({ texte: q, id, cle: normaliser(q) });
+      }
+    }
+  }
+  // Une question recopiée dans plusieurs notes est un modèle ou un exercice, pas une pensée à soi.
+  const notesParQuestion = new Map();
+  for (const x of questions) {
+    if (!notesParQuestion.has(x.cle)) notesParQuestion.set(x.cle, new Set());
+    notesParQuestion.get(x.cle).add(x.id);
+  }
+  const vues = new Set();
+  return questions
+    .filter((x) => notesParQuestion.get(x.cle).size === 1 && !vues.has(x.cle) && vues.add(x.cle))
+    .sort((a, b) => (a.id + a.texte).localeCompare(b.id + b.texte));
+}
+
+/** Une question par jour (un jour sur trois, la page reste « Écrire… »). */
+function afficherInvite() {
+  if (contenus && notes.length) {
+    const questions = questionsDesNotes();
+    let h = 0;
+    for (const c of dateDuJour()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    invite = questions.length && h % 3 !== 0 ? questions[h % questions.length] : null;
+  }
+  const titre = invite && notes.find((n) => n.id === invite.id)?.titre;
+  if (invite && titre === undefined) invite = null; // note supprimée depuis
+  el.accueilInvite.textContent = invite ? invite.texte : '';
+  el.accueilEcrire.placeholder = invite ? '' : 'Écrire…';
+  el.accueilSource.textContent = invite ? '— ' + (titre || 'Sans titre') : '';
+  if (invite) el.accueilSource.title = 'Ouvrir la note d\u2019où vient cette question';
+  majInvite();
+}
+
+function majInvite() {
+  const vide = !el.accueilEcrire.value;
+  el.accueilInvite.hidden = !invite || !vide;
+  el.accueilSource.hidden = !invite || !vide;
+  el.accueilEcrire.style.minHeight = invite && vide ? el.accueilInvite.offsetHeight + 'px' : '';
 }
 
 function remplirRecentes() {
@@ -2203,6 +2640,7 @@ function lancerCreationAccueil() {
 }
 
 el.accueilEcrire.addEventListener('input', (e) => {
+  majInvite();
   ajusterTitre();
   if (!e.isComposing) lancerCreationAccueil();
 });
@@ -2408,6 +2846,51 @@ el.titre.addEventListener('input', () => {
   if (/\n/.test(el.titre.value)) el.titre.value = el.titre.value.replace(/\s*\n\s*/g, ' ');
   ajusterTitre();
   programmerSauvegarde();
+  noterFrappe();
+});
+
+/* --- L'interface qui se retire : quand on écrit sans s'arrêter, il ne reste que la page --- */
+
+let debutEcriture = 0;
+let derniereFrappe = 0;
+let minuteurRetrait = null;
+const pointeurFin = matchMedia('(pointer: fine)');
+
+function noterFrappe() {
+  if (petitEcran.matches || !pointeurFin.matches) return;
+  const maintenant = Date.now();
+  if (maintenant - derniereFrappe > 1500) debutEcriture = maintenant;
+  derniereFrappe = maintenant;
+  if (maintenant - debutEcriture > 4000) el.app.classList.add('ecriture');
+  clearTimeout(minuteurRetrait);
+  minuteurRetrait = setTimeout(sortirEcriture, 2500);
+}
+
+function sortirEcriture() {
+  clearTimeout(minuteurRetrait);
+  el.app.classList.remove('ecriture');
+}
+
+document.addEventListener('mousemove', (e) => {
+  if (el.app.classList.contains('ecriture') && Math.abs(e.movementX) + Math.abs(e.movementY) > 4) sortirEcriture();
+}, { passive: true });
+
+// « Vous étiez ici » : la position est gardée pendant qu'on lit ou qu'on écrit.
+document.addEventListener('selectionchange', () => {
+  if (noteActive && el.zone.contains(document.getSelection().anchorNode)) programmerPosition();
+});
+el.page.addEventListener('scroll', () => { if (noteActive) programmerPosition(); }, { passive: true });
+window.addEventListener('pagehide', memoriserPosition);
+
+el.fil.addEventListener('click', (e) => {
+  const etape = e.target.closest('[data-fil]');
+  if (!etape) return;
+  origineOuverture = 'fil';
+  ouvrirNoteParId(etape.dataset.fil);
+});
+
+el.accueilSource.addEventListener('click', () => {
+  if (invite) ouvrirNoteParId(invite.id);
 });
 let titreAvantEdition = null;
 el.titre.addEventListener('focus', () => { titreAvantEdition = noteActive?.titre ?? null; });
@@ -2454,6 +2937,7 @@ function basculerSource() {
 document.addEventListener('keydown', (e) => {
   const cmd = e.metaKey || e.ctrlKey;
   if (e.key === 'Escape') {
+    sortirEcriture();
     // Échap range ce qui est ouvert, du plus proche au plus lointain.
     if (!el.menu.hidden) return fermerMenu();
     if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
@@ -2644,9 +3128,13 @@ function afficherPiecesJointesEnLigne() {
 
 async function demarrerEnLigne() {
   el.piedEnLigne.hidden = false;
+  let finEnvoi = null;
   DepotGithub.surEtat((etat, detail) => {
     el.etatSynchro.textContent = (ETATS_SYNCHRO[etat] || (() => ''))(detail);
     el.etatSynchro.dataset.etat = etat;
+    if (etat === 'envoi' && !finEnvoi) finEnvoi = penser('envoyer');
+    if (etat !== 'envoi' && finEnvoi) { finEnvoi(); finEnvoi = null; }
+    if (etat === 'envoye') secherEncre();
   });
   el.btnDeconnecter.addEventListener('click', async () => {
     const ok = await confirmer({ titre: 'Déconnecter cet appareil ?', texte: 'La clé d\'accès sera oubliée sur cet appareil. Vos notes restent sur GitHub.', bouton: 'Déconnecter' });

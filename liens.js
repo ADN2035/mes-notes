@@ -39,6 +39,7 @@ const Liens = (() => {
     sortants: new Map(),     // id -> [{ cible, id|null, integre }]
     entrants: new Map(),     // id -> Set des ids qui pointent vers elle
     apparentees: new Map(),  // id -> [{ id, score }]
+    vocabulaire: null,       // { df, total, maxDf, index } pour comparer un texte quelconque aux notes
   };
 
   /* ---------- Outils ---------- */
@@ -142,12 +143,13 @@ const Liens = (() => {
       }
     }
 
-    etat = { notes, parTitre, sortants, entrants, apparentees: calculerApparentees(notes) };
+    const vocabulaire = {};
+    etat = { notes, parTitre, sortants, entrants, apparentees: calculerApparentees(notes, vocabulaire), vocabulaire };
     return etat;
   }
 
   /** TF-IDF + cosinus, avec un index inversé pour ne comparer que les notes qui partagent des mots. */
-  function calculerApparentees(notes) {
+  function calculerApparentees(notes, vocabulaire = {}) {
     const vecteurs = new Map();
     const df = new Map();
     const candidates = [...notes.values()].filter((n) => !estModele(n));
@@ -190,6 +192,7 @@ const Liens = (() => {
       ponderes.set(id, v);
     }
 
+    Object.assign(vocabulaire, { df, total, maxDf, index });
     const resultat = new Map();
     for (const [id, v] of ponderes) {
       const scores = new Map();
@@ -208,6 +211,63 @@ const Liens = (() => {
   }
 
   /* ---------- Lecture ---------- */
+
+  /**
+   * Les notes dont le vocabulaire rappelle ce texte (le paragraphe qu'on écrit) :
+   * [{ id, titre, score }], au moins deux mots rares en commun. Pour la marge qui murmure.
+   * options : exclure (Set d'ids), max, seuil.
+   */
+  function proches(texte, { exclure = new Set(), max = 2, seuil = 0.16 } = {}) {
+    const voc = etat.vocabulaire;
+    if (!voc?.index || !texte) return [];
+    const tf = new Map();
+    for (const m of mots(texte)) {
+      if (MOTS_VIDES.has(m) || /^\d+$/.test(m)) continue;
+      tf.set(m, (tf.get(m) || 0) + 1);
+    }
+    const requete = new Map();
+    let norme = 0;
+    for (const [m, f] of tf) {
+      const d = voc.df.get(m);
+      if (!d || d < 2 || d > voc.maxDf || !voc.index.has(m)) continue;
+      const poids = (1 + Math.log(f)) * Math.log(voc.total / d);
+      requete.set(m, poids);
+      norme += poids * poids;
+    }
+    if (requete.size < 2) return [];
+    norme = Math.sqrt(norme);
+    const scores = new Map();
+    const communs = new Map();
+    for (const [m, p] of requete) {
+      for (const [id, w] of voc.index.get(m)) {
+        if (exclure.has(id)) continue;
+        scores.set(id, (scores.get(id) || 0) + (p / norme) * w);
+        communs.set(id, (communs.get(id) || 0) + 1);
+      }
+    }
+    return [...scores]
+      .filter(([id, score]) => score >= seuil && communs.get(id) >= 2 && etat.notes.has(id))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, max)
+      .map(([id, score]) => ({ id, titre: etat.notes.get(id).titre, score: Math.round(score * 100) / 100 }));
+  }
+
+  /** Les notes vers lesquelles celle-ci mène, par ses liens [[ ]] : [{ id, titre }]. */
+  function suites(id) {
+    const vues = new Set();
+    const resultat = [];
+    for (const l of etat.sortants.get(id) || []) {
+      if (!l.id || l.id === id || vues.has(l.id)) continue;
+      vues.add(l.id);
+      resultat.push({ id: l.id, titre: etat.notes.get(l.id).titre });
+    }
+    return resultat;
+  }
+
+  /** Les notes liées à celle-ci, dans un sens ou dans l'autre. */
+  function relies(id) {
+    return new Set([...(etat.entrants.get(id) || []), ...(etat.sortants.get(id) || []).map((l) => l.id).filter(Boolean)]);
+  }
 
   /** L'id de la note qui porte ce titre, ou null. */
   function resoudre(cible) {
@@ -324,7 +384,7 @@ const Liens = (() => {
   }
 
   return {
-    construire, resoudre, retroliens, mentionsNonLiees, apparentees, graphe, titres, contenu,
+    construire, resoudre, retroliens, mentionsNonLiees, apparentees, graphe, titres, contenu, proches, suites, relies, estModele,
     extraire, trouverMention, renommerLiens, cle, normaliser,
     get etat() { return etat; },
   };

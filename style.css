@@ -1087,11 +1087,219 @@ body.graphe-ouvert { overflow: hidden; }
 .connexion-erreur { margin: 0; font-size: 0.9rem; color: var(--danger); }
 #dialogue-connexion code { font-size: 0.9em; }
 
+/* ---------- Dix détails : l'app qui pense avec vous ---------- */
+
+:root {
+  --encre-fraiche: var(--accent);
+  --patine: color-mix(in oklab, var(--texte-doux) 55%, #A0703A);
+}
+
+/* Texte lu seulement par les lecteurs d'écran */
+.lecteur-seul {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* 1. L'encre qui sèche : ce qu'on vient d'écrire est d'un violet plus vif, puis sèche une fois à l'abri */
+::highlight(encre-fraiche) { color: var(--encre-fraiche); }
+::highlight(encre-sechage-1) { color: color-mix(in oklab, var(--encre-fraiche) 55%, var(--texte)); }
+::highlight(encre-sechage-2) { color: color-mix(in oklab, var(--encre-fraiche) 22%, var(--texte)); }
+
+/* 2. ∴ qui pense : trois points en orbite et un verbe de chercheur */
+.pensee {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 8px;
+  color: var(--accent);
+  font-size: 0.76rem;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+.pensee.visible { opacity: 1; }
+.pensee-signe { width: 15px; height: 15px; fill: currentColor; }
+.pensee-signe g { transform-origin: 10px 10.8px; animation: orbite 2.6s linear infinite; }
+.pensee-verbe { font-family: var(--serif); font-style: italic; color: var(--texte-doux); white-space: nowrap; }
+@keyframes orbite { to { transform: rotate(360deg); } }
+
+/* 3. La marge qui murmure */
+.murmure { margin: 0 0 20px; opacity: 0; transition: opacity 900ms ease; }
+.murmure.visible { opacity: 1; }
+.murmure:empty { display: none; }
+.murmure-ligne { margin: 0 0 6px; font-size: 0.8rem; line-height: 1.45; color: var(--pale); }
+.murmure-donc { font-style: italic; }
+.murmure-titre {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: 0.92rem;
+  font-style: italic;
+  color: var(--texte-doux);
+  text-align: left;
+  cursor: pointer;
+}
+.murmure-titre:hover { color: var(--accent); }
+.murmure-relier {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.72rem;
+  color: var(--pale);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duree), color var(--duree);
+}
+.murmure-ligne:hover .murmure-relier, .murmure-relier:focus-visible { opacity: 1; }
+.murmure-relier:hover { color: var(--accent); }
+
+/* 4. La patine : une note délaissée a une encre plus pâle et plus chaude */
+.note-item[data-patine="1"] .note-item-titre { color: color-mix(in oklab, var(--texte-doux) 72%, var(--patine)); }
+.note-item[data-patine="2"] .note-item-titre { color: color-mix(in oklab, var(--texte-doux) 45%, var(--patine)); opacity: 0.9; }
+.note-item[data-patine="3"] .note-item-titre { color: var(--patine); opacity: 0.78; }
+.note-item:hover .note-item-titre, .note-item.active .note-item-titre { color: var(--texte); opacity: 1; }
+
+/* 5. « Vous étiez ici » : un fin trait dans la marge, qui s'efface */
+.note-feuille { position: relative; }
+.trace {
+  position: absolute;
+  left: -22px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+.trace.visible { animation: trace 2.4s ease-out both; }
+@keyframes trace {
+  0% { opacity: 0; transform: scaleY(0.3); }
+  12% { opacity: 1; transform: none; }
+  55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 6. L'interface se retire quand on écrit sans s'arrêter */
+.barre-gauche, .pilule, .barre-droite > *, .panneau-liens > .liens-section, .fil, .barre-blocs {
+  transition: opacity 360ms ease;
+}
+.app.ecriture .barre-gauche,
+.app.ecriture .pilule,
+.app.ecriture .barre-droite > :not(.btn-dicter[aria-pressed="true"]),
+.app.ecriture .panneau-liens > .liens-section,
+.app.ecriture .fil { opacity: 0.06; transition-duration: 1400ms; }
+.app.ecriture .barre-blocs { opacity: 0; }
+
+/* 7. Vos propres questions, sur la page blanche */
+.accueil-page { position: relative; }
+.accueil-invite {
+  position: absolute;
+  inset: 0 0 auto 0;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.55rem;
+  font-style: italic;
+  line-height: 1.4;
+  color: var(--pale);
+  pointer-events: none;
+  animation: apparaitre 700ms ease both;
+}
+.accueil-ecrire { position: relative; }
+.accueil-source {
+  display: block;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: 0.82rem;
+  font-style: italic;
+  color: var(--pale);
+  cursor: pointer;
+  transition: color var(--duree);
+}
+.accueil-source:hover { color: var(--texte-doux); }
+
+/* 8. Du crayon à l'encre : le texte provisoire de la dictée, au crayon, là où il va s'écrire */
+.crayon {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  font-size: 1.06rem;
+  line-height: 1.75;
+  color: var(--pale);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.crayon span { background: var(--fond); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* 9. Le fil du raisonnement */
+.fil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  margin: 0 0 24px;
+  font-size: 0.82rem;
+  color: var(--pale);
+  animation: apparaitre var(--duree) ease both;
+}
+.fil-etape, .fil-ici {
+  max-width: 24ch;
+  overflow: hidden;
+  font-family: var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fil-etape {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  color: var(--texte-doux);
+  cursor: pointer;
+}
+.fil-etape:hover { color: var(--accent); }
+.fil-ici { color: var(--texte); }
+.fil-donc { color: var(--accent); opacity: 0.75; }
+
+/* 10. La corbeille qui pardonne : la note se replie, « Annuler » la ramène */
+.note.se-replie .note-feuille { transform-origin: top center; animation: repli 240ms ease-in forwards; }
+@keyframes repli { to { opacity: 0; transform: translateY(-10px) scaleY(0.94); filter: blur(1px); } }
+.alerte-action {
+  margin-left: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pensee-signe g, .trace.visible, .note.se-replie .note-feuille, .accueil-invite { animation: none; }
+  .trace.visible { opacity: 1; }
+}
+
 /* ---------- Écrans plus petits ---------- */
 .seulement-petit { display: none !important; }
 
 /* Moins de 700 px : la page en plein écran, les volets en tiroirs */
 @media (max-width: 700px) {
+  .pensee-verbe { display: none; }
+  .trace { left: -12px; }
   .seulement-petit { display: inline-grid !important; }
   .seulement-grand { display: none !important; }
   .volet {

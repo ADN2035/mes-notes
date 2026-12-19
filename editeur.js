@@ -26,10 +26,12 @@ const Editeur = (() => {
     blocsPlus = blocs?.querySelector('.blocs-plus') || null;
     blocsMenu = blocs?.querySelector('.blocs-menu') || null;
     options = opts;
-    elements.dicteeArreter.addEventListener('click', arreterDictee);
+    elements.dicteeArreter?.addEventListener('click', arreterDictee);
+    initialiserEncre();
     document.execCommand('defaultParagraphSeparator', false, 'p');
 
-    zone.addEventListener('input', () => {
+    zone.addEventListener('input', (e) => {
+      deposerEncre(e);
       aplatirParagraphes();
       normaliserTaches();
       changer();
@@ -90,6 +92,7 @@ const Editeur = (() => {
     lectureSeule = lecture;
     modeSource = false;
     fermerCompletion();
+    effacerEncre();
     zone.replaceChildren(Markdown.rendre(markdown || '', { casesActives: !lecture, integrer: options.integrer }));
     if (!lecture && !zone.firstChild) zone.append(paragrapheVide());
     zone.contentEditable = lecture ? 'false' : 'true';
@@ -114,7 +117,10 @@ const Editeur = (() => {
   function remplacerContenu(markdown) {
     if (lectureSeule) return;
     if (modeSource) source.value = markdown;
-    else zone.replaceChildren(Markdown.rendre(markdown, { casesActives: true, integrer: options.integrer }));
+    else {
+      effacerEncre();
+      zone.replaceChildren(Markdown.rendre(markdown, { casesActives: true, integrer: options.integrer }));
+    }
     changer();
   }
 
@@ -195,6 +201,170 @@ const Editeur = (() => {
   }
 
   /** Le bloc de premier niveau de la zone qui contient le curseur. */
+  /* ---------- Encre fraîche et crayon ----------
+   * Le texte tapé depuis le dernier enregistrement est d'un violet plus vif (encre fraîche) ;
+   * il « sèche » quand il est à l'abri. Le texte provisoire de la dictée est au crayon.
+   * Tout passe par l'API de surlignage du navigateur (CSS Custom Highlight) : rien dans le DOM,
+   * donc rien dans le Markdown. Sans cette API, il ne se passe rien. */
+
+  const SURLIGNAGES = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+  const ETAPES_SECHAGE = ['encre-sechage-1', 'encre-sechage-2'];
+  const encre = {};          // nom → Highlight
+  let plagesFraiches = [];   // Range vivantes du texte tapé depuis le dernier lot
+  let crayon = null;
+
+  function initialiserEncre() {
+    if (!SURLIGNAGES) return;
+    for (const nom of ['encre-fraiche', ...ETAPES_SECHAGE]) {
+      encre[nom] = new Highlight();
+      CSS.highlights.set(nom, encre[nom]);
+    }
+  }
+
+  function encrePossible() { return SURLIGNAGES; }
+
+  function deposerEncre(e) {
+    if (!SURLIGNAGES || !e.data || e.inputType === 'insertCompositionText' || !/^insert/.test(e.inputType)) return;
+    const selection = document.getSelection();
+    if (!selection.rangeCount) return;
+    const curseur = selection.getRangeAt(0);
+    const noeud = curseur.endContainer;
+    if (noeud.nodeType !== Node.TEXT_NODE || !zone.contains(noeud)) return;
+    const fin = curseur.endOffset;
+    const debut = fin - e.data.length;
+    if (debut < 0) return;
+    // Une frappe qui prolonge la précédente agrandit la même plage.
+    const derniere = plagesFraiches[plagesFraiches.length - 1];
+    if (derniere && derniere.endContainer === noeud && derniere.endOffset === debut) {
+      derniere.setEnd(noeud, fin);
+      encre['encre-fraiche'].delete(derniere);
+      encre['encre-fraiche'].add(derniere);
+      return;
+    }
+    const plage = document.createRange();
+    plage.setStart(noeud, debut);
+    plage.setEnd(noeud, fin);
+    plagesFraiches.push(plage);
+    encre['encre-fraiche'].add(plage);
+  }
+
+  /** Les plages tapées depuis le dernier appel : le lot qui part à l'enregistrement. */
+  function lotEncre() {
+    const lot = plagesFraiches;
+    plagesFraiches = [];
+    return lot;
+  }
+
+  /** L'encre de ce lot sèche, en deux temps. */
+  function secherEncre(lot) {
+    if (!SURLIGNAGES || !lot?.length) return;
+    const vite = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const p of lot) encre['encre-fraiche'].delete(p);
+    if (vite) return;
+    for (const p of lot) encre[ETAPES_SECHAGE[0]].add(p);
+    setTimeout(() => {
+      for (const p of lot) { encre[ETAPES_SECHAGE[0]].delete(p); encre[ETAPES_SECHAGE[1]].add(p); }
+      setTimeout(() => { for (const p of lot) encre[ETAPES_SECHAGE[1]].delete(p); }, 220);
+    }, 220);
+  }
+
+  function effacerEncre() {
+    plagesFraiches = [];
+    if (SURLIGNAGES) for (const h of Object.values(encre)) h.clear();
+    afficherCrayon('');
+  }
+
+  /** Rectangle du curseur à l'écran (celui de sa ligne si la plage n'en a pas). */
+  function rectangleCurseur(plage) {
+    const rects = plage.getClientRects();
+    if (rects.length) return rects[rects.length - 1];
+    // Curseur entre deux éléments (fin d'un paragraphe) : juste après ce qui le précède.
+    const { startContainer: conteneur, startOffset: decalage } = plage;
+    if (conteneur.nodeType === Node.ELEMENT_NODE && decalage > 0) {
+      const avant = conteneur.childNodes[decalage - 1];
+      const autour = document.createRange();
+      autour.selectNodeContents(avant);
+      const morceaux = avant.nodeName === 'BR' ? [] : autour.getClientRects();
+      if (morceaux.length) {
+        const d = morceaux[morceaux.length - 1];
+        return { left: d.right, right: d.right, top: d.top, bottom: d.bottom, width: 0, height: d.height };
+      }
+    }
+    let bloc = plage.startContainer;
+    if (bloc.nodeType !== Node.ELEMENT_NODE) bloc = bloc.parentElement;
+    if (bloc === zone) bloc = zone.childNodes[plage.startOffset] || zone.lastElementChild || zone;
+    return (bloc.nodeType === Node.ELEMENT_NODE ? bloc : zone).getBoundingClientRect();
+  }
+
+  /** Texte provisoire de la dictée, au crayon, à l'endroit où il va s'écrire. */
+  function afficherCrayon(texte) {
+    if (!texte || !zone) {
+      if (crayon) crayon.hidden = true;
+      return;
+    }
+    if (!crayon) {
+      crayon = document.createElement('div');
+      crayon.className = 'crayon';
+      crayon.setAttribute('aria-hidden', 'true');
+      zone.parentElement.append(crayon);
+    }
+    const plage = plageDictee && zone.contains(plageDictee.startContainer) ? plageDictee : null;
+    if (!plage) { crayon.hidden = true; return; }
+    const r = rectangleCurseur(plage);
+    const cadre = zone.parentElement.getBoundingClientRect();
+    const z = zone.getBoundingClientRect();
+    crayon.style.left = (z.left - cadre.left) + 'px';
+    crayon.style.width = z.width + 'px';
+    crayon.style.top = (r.top - cadre.top) + 'px';
+    crayon.style.textIndent = Math.max(0, r.left - z.left) + 'px';
+    const avant = texteAvantCurseur();
+    // Les mots sont posés sur le fond de la page : lisibles même au-dessus d'une ligne qui suit.
+    const mots = document.createElement('span');
+    mots.textContent = (avant && !/\s$/.test(avant) ? ' ' : '') + texte;
+    crayon.replaceChildren(mots);
+    crayon.hidden = false;
+  }
+
+  /* ---------- Position du curseur (pour « Vous étiez ici ») ---------- */
+
+  /** Nombre de caractères avant le curseur, ou null s'il n'est pas dans la note. */
+  function positionCurseur() {
+    const selection = document.getSelection();
+    if (!selection.rangeCount || modeSource) return null;
+    const curseur = selection.getRangeAt(0);
+    if (!zone.contains(curseur.startContainer)) return null;
+    const avant = document.createRange();
+    avant.selectNodeContents(zone);
+    avant.setEnd(curseur.startContainer, curseur.startOffset);
+    return avant.toString().length;
+  }
+
+  /** Une plage vide au caractère numéro `position`, et son rectangle à l'écran. */
+  function plageA(position) {
+    const parcours = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT);
+    let reste = position;
+    let noeud;
+    while ((noeud = parcours.nextNode())) {
+      if (reste <= noeud.length) break;
+      reste -= noeud.length;
+    }
+    if (!noeud) return null;
+    const plage = document.createRange();
+    plage.setStart(noeud, reste);
+    plage.collapse(true);
+    return { plage, rect: rectangleCurseur(plage) };
+  }
+
+  /** Le texte du paragraphe où l'on écrit, et du précédent (pour la marge qui murmure). */
+  function texteCourant() {
+    const selection = document.getSelection();
+    if (!selection.rangeCount || modeSource || !zone.contains(selection.anchorNode)) return '';
+    const ligne = ligneCourante(selection);
+    if (!ligne) return '';
+    const precedent = ligne.previousElementSibling;
+    return ((precedent ? precedent.textContent + '\n' : '') + ligne.textContent).slice(-800);
+  }
+
   function ligneCourante(selection) {
     let noeud = selection.anchorNode;
     if (!noeud || !zone.contains(noeud) || noeud === zone) {
@@ -880,6 +1050,7 @@ const Editeur = (() => {
     resultatsInseres = 0;
     texteDictee.textContent = 'Je vous écoute…';
     bandeauDictee.hidden = false;
+    afficherCrayon('j\u2019écoute…');
     btnDicter.setAttribute('aria-pressed', 'true');
     btnDicter.title = 'Arrêter la dictée (Échap)';
     try {
@@ -900,6 +1071,7 @@ const Editeur = (() => {
       try { r.stop(); } catch { /* déjà arrêtée */ }
     }
     if (bandeauDictee) bandeauDictee.hidden = true;
+    afficherCrayon('');
     btnDicter?.setAttribute('aria-pressed', 'false');
     if (btnDicter) btnDicter.title = "Dicter : parlez, le texte s'écrit dans la note (Safari)";
   }
@@ -920,6 +1092,7 @@ const Editeur = (() => {
       }
     }
     texteDictee.textContent = provisoire.trim() || 'Je vous écoute…';
+    afficherCrayon(provisoire.trim() || 'j\u2019écoute…');
   }
 
   function erreurDictee(e) {
@@ -1028,5 +1201,6 @@ const Editeur = (() => {
   return {
     initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus,
     arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible,
+    lotEncre, secherEncre, encrePossible, positionCurseur, plageA, texteCourant,
   };
 })();

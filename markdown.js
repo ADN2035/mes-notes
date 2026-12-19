@@ -84,7 +84,16 @@ const Markdown = (() => {
       } else if (m[6] !== undefined) {
         lien(m[6], m[6], parent, false, 'chevrons');
       } else if (m[7] !== undefined) {
-        parent.append(entourer('strong', m[7]));
+        if (/^\*[^*\s]/.test(m[7]) && texte[re.lastIndex] === '*') {
+          // ***gras et italique*** : l'étoile de trop ferme l'italique.
+          const gras = creer('strong');
+          gras.append(entourer('em', m[7].slice(1)));
+          parent.append(gras);
+          re.lastIndex++;
+          dernier = re.lastIndex;
+        } else {
+          parent.append(entourer('strong', m[7]));
+        }
       } else if (m[8] !== undefined) {
         parent.append(entourer('del', m[8]));
       } else if (m[9] !== undefined) {
@@ -185,7 +194,12 @@ const Markdown = (() => {
       let m;
       if (!t.trim()) {
         i++;
-      } else if (RE_CODE.test(t)) {
+        continue;
+      }
+      // Un bloc écrit juste sous le précédent, sans ligne vide : retenu pour la relecture (data-colle).
+      const colle = i > 0 && lignes[i - 1].t.trim() !== '';
+      const dernier = parent.lastChild;
+      if (RE_CODE.test(t)) {
         const code = [];
         i++;
         while (i < lignes.length && !RE_CODE.test(lignes[i].t)) code.push(lignes[i++].t);
@@ -201,7 +215,9 @@ const Markdown = (() => {
         parent.append(titre);
         i++;
       } else if (RE_REGLE.test(t)) {
-        parent.append(creer('hr'));
+        const regle = creer('hr');
+        regle.dataset.forme = t.trim(); // ---, ***, ______…
+        parent.append(regle);
         i++;
       } else if ((m = t.match(RE_INTEGRE)) && !options.dansIntegree) {
         parent.append(noteIntegree(m[1], m[2], options));
@@ -232,18 +248,24 @@ const Markdown = (() => {
         }
         parent.append(p);
       }
+      const nouveau = dernier ? dernier.nextSibling : parent.firstChild;
+      if (colle && nouveau && nouveau.nodeType === Node.ELEMENT_NODE) nouveau.dataset.colle = '1';
     }
   }
 
   function liste(lignes, i, parent, options) {
     const pile = []; // niveaux ouverts : { retrait, liste, li }
+    const numerotees = []; // listes numérotées : leurs numéros d'origine
+    let blanc = false;     // une ligne vide juste avant cet élément
+    let premiere = true;
     while (i < lignes.length) {
       const t = lignes[i].t;
       const m = t.match(RE_LISTE);
       if (!m) {
         if (!t.trim()) {
-          // Une ligne vide entre deux éléments ne coupe pas la liste.
+          // Une ligne vide entre deux éléments ne coupe pas la liste (elle est retenue : data-espace).
           if (i + 1 < lignes.length && RE_LISTE.test(lignes[i + 1].t)) {
+            blanc = true;
             i++;
             continue;
           }
@@ -275,12 +297,23 @@ const Markdown = (() => {
       if (!niveau || retrait > niveau.retrait) {
         const element = creer(numerotee ? 'ol' : 'ul');
         if (numerotee && parseInt(m[2], 10) !== 1) element.start = parseInt(m[2], 10);
+        // Une seconde liste au même niveau (puces puis numéros…) écrite sans ligne vide.
+        if (!premiere && conteneur === parent && !blanc) element.dataset.colle = '1';
+        if (numerotee) numerotees.push({ element, numeros: [] });
         conteneur.append(element);
         niveau = { retrait, numerotee, tache, conteneur, liste: element, li: null };
         pile.push(niveau);
       }
 
       const li = creer('li');
+      li.dataset.puce = numerotee ? m[2].slice(-1) : m[2]; // -, *, + ; ou . / ) après un numéro
+      if (numerotee) li.dataset.numero = parseInt(m[2], 10);
+      li.dataset.retrait = m[1];                       // retrait d'origine (2 ou 4 espaces, tabulation…)
+      li.dataset.niveau = String(pile.indexOf(niveau)); // valable seulement à ce niveau
+      if (blanc) li.dataset.espace = '1';
+      blanc = false;
+      premiere = false;
+      if (numerotee) numerotees.find((n) => n.element === niveau.liste)?.numeros.push(parseInt(m[2], 10));
       let contenu = m[3];
       const caseACocher = contenu.match(RE_CASE);
       if (caseACocher) {
@@ -295,6 +328,7 @@ const Markdown = (() => {
         boite.setAttribute('aria-label', 'Marquer comme fait');
         li.append(boite);
         contenu = contenu.slice(caseACocher[0].length);
+        if (caseACocher[0].slice(3) !== ' ') li.dataset.apresCase = caseACocher[0].slice(3);
       }
       const texte = creer('span', 'texte');
       enLigne(contenu, texte);
@@ -303,6 +337,11 @@ const Markdown = (() => {
       niveau.liste.append(li);
       niveau.li = li;
       i++;
+    }
+    // Les numéros d'origine de chaque liste (« 1. 1. 1. », « 1. 2. 2. »…) : gardés tant qu'on n'y touche pas.
+    for (const { element, numeros } of numerotees) {
+      element.dataset.numeros = numeros.join(',');
+      if (numeros.length > 1 && numeros.every((n) => n === 1)) element.dataset.uns = '1';
     }
     return i;
   }
@@ -362,7 +401,8 @@ const Markdown = (() => {
   function echapper(texte) {
     let t = texte.replace(/ /g, ' ');
     t = t.replace(/\\(?=[\\`*_\[\]()#+\-.!|~<>])/g, '\\\\');   // \ devant un caractère spécial
-    t = t.replace(/\*/g, '\\*');                                // * (rétabli plus bas s'il est seul)
+    // * : échappé, sauf entre deux espaces (il ne peut alors rien mettre en forme).
+    t = t.replace(/\*/g, (e, i, s) => (/\s/.test(s[i - 1] || '') && /\s/.test(s[i + 1] || '') ? '*' : '\\*'));
     if ((t.match(/`/g) || []).length > 1) t = t.replace(/`/g, '\\`');
     t = t.replace(/~~/g, '\\~\\~');
     t = t.replace(/\[(?=[^\]]*\]\()/g, '\\[');                  // [texte](…) qui deviendrait un lien
@@ -380,8 +420,7 @@ const Markdown = (() => {
 
   /** En début de ligne : #, >, -, +, 1., | et ``` seraient lus comme des blocs. */
   function echapperDebutLigne(ligne) {
-    if (/^\s*(#{1,6}\s|>|[-+]\s|```|\||-{3,}\s*$|_{3,}\s*$)/.test(ligne)) return ligne.replace(/^(\s*)(.)/, '$1\\$2');
-    // « * » en début de ligne est déjà échappé par echapper().
+    if (/^\s*(#{1,6}\s|>|[-+*]\s|```|\||-{3,}\s*$|_{3,}\s*$|\*{3,}\s*$)/.test(ligne)) return ligne.replace(/^(\s*)(.)/, '$1\\$2');
     return ligne.replace(/^(\s*\d+)([.)])(\s)/, '$1\\$2$3');
   }
 
@@ -466,16 +505,37 @@ const Markdown = (() => {
     const retrait = '  '.repeat(profondeur);
     const numerotee = element.tagName === 'OL';
     let numero = numerotee ? Number(element.getAttribute('start') || 1) : 0;
+    let premier = true;
+    // Liste intacte (mêmes éléments qu'à l'ouverture) : ses numéros d'origine. Sinon, 1, 2, 3…
+    const elements = Array.from(element.children).filter((e) => e.tagName === 'LI');
+    // Un élément sans signe d'origine (ajouté, déplacé) prend celui de ses voisins.
+    const signeListe = elements.find((li) => li.dataset.puce)?.dataset.puce;
+    const intacte = numerotee && element.dataset.numeros !== undefined
+      && element.dataset.numeros === elements.map((li) => li.dataset.numero).join(',');
     for (const li of Array.from(element.children)) {
       if (li.tagName === 'UL' || li.tagName === 'OL') { // liste imbriquée hors d'un <li>
-        lignes.push(listeMd(li, profondeur + 1, options));
+        const md = listeMd(li, profondeur + 1, options);
+        if (md) lignes.push(md);
         continue;
       }
       if (li.tagName !== 'LI') continue;
-      let puce = numerotee ? `${numero++}. ` : '- ';
+      // Ligne vide d'origine avant cet élément (pour le premier, c'est la liste qui la porte).
+      if (li.dataset.espace && !premier) lignes.push('');
+      premier = false;
+      const signe = li.dataset.puce || signeListe;
+      let puce;
+      if (numerotee) {
+        if (intacte) numero = Number(li.dataset.numero);
+        else if (element.dataset.uns) numero = 1;
+        puce = `${numero}${signe === ')' ? ')' : '.'} `;
+        numero++;
+      } else {
+        puce = (['*', '+'].includes(signe) ? signe : '-') + ' ';
+      }
       const boite = Array.from(li.children).find((e) => e.tagName === 'INPUT' && e.type === 'checkbox');
       if (boite || element.classList.contains('taches')) {
-        puce = '- ' + (boite && boite.checked ? '[x] ' : '[ ] ');
+        const apres = /^\s+$/.test(li.dataset.apresCase || '') ? li.dataset.apresCase : ' ';
+        puce = (['*', '+'].includes(signe) ? signe : '-') + ' ' + (boite && boite.checked ? '[x]' : '[ ]') + apres;
       }
       let texte = '';
       const sousListes = [];
@@ -487,11 +547,19 @@ const Markdown = (() => {
         }
       }
       const morceaux = texte.replace(/^\s+|\s+$/g, '').split(/\n+/).map((l) => l.trim());
-      lignes.push(retrait + puce + (morceaux[0] || ''));
-      for (const suite of morceaux.slice(1)) lignes.push(retrait + '  ' + suite);
-      for (const sous of sousListes) lignes.push(listeMd(sous, profondeur + 1, options));
+      // Le retrait d'origine s'il a été lu à ce même niveau (pas après un Tab / Maj + Tab).
+      const sienRetrait = li.dataset.niveau === String(profondeur) && /^[ \t]*$/.test(li.dataset.retrait || '')
+        ? li.dataset.retrait : retrait;
+      lignes.push(sienRetrait + puce + (morceaux[0] || ''));
+      for (const suite of morceaux.slice(1)) lignes.push(sienRetrait + '  ' + suite);
+      for (const sous of sousListes) {
+        const md = listeMd(sous, profondeur + 1, options);
+        if (!md) continue;
+        if (sous.querySelector(':scope > li')?.dataset.espace) lignes.push('');
+        lignes.push(md);
+      }
     }
-    return lignes.filter((l) => l !== '').join('\n');
+    return lignes.join('\n');
   }
 
   function tableauMd(table, options) {
@@ -512,7 +580,7 @@ const Markdown = (() => {
       const texte = enLigneMd(element, options).replace(/\s*\n\s*/g, ' ').trim();
       return texte ? '#'.repeat(Number(b[1])) + ' ' + texte : '';
     }
-    if (b === 'HR') return '---';
+    if (b === 'HR') return RE_REGLE.test(element.dataset.forme || '') ? element.dataset.forme : '---';
     if (b === 'UL' || b === 'OL') return listeMd(element, 0, options);
     if (b === 'TABLE') return tableauMd(element, options);
     if (b === 'PRE') return '```\n' + element.textContent.replace(/\n$/, '') + '\n```';
@@ -524,25 +592,35 @@ const Markdown = (() => {
   }
 
   /** Les enfants d'un conteneur : texte et éléments en ligne regroupés en paragraphes. */
+  const PARAGRAPHES = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'FIGURE']);
+
   function depuisBlocs(conteneur, options) {
-    const blocs = [];
+    let sortie = '';
+    let precedent = null; // 'paragraphe' ou 'bloc'
     let enCours = '';
+    const ajouter = (md, element) => {
+      if (!md.trim()) return;
+      const sorte = !element || PARAGRAPHES.has(element.tagName) ? 'paragraphe' : 'bloc';
+      // Écrit juste sous le bloc précédent dans la note d'origine : pas de ligne vide.
+      // Sauf entre deux paragraphes, qui se fondraient en un seul.
+      const colle = element?.dataset.colle && precedent && !(sorte === 'paragraphe' && precedent === 'paragraphe');
+      sortie += (precedent ? (colle ? '\n' : '\n\n') : '') + md;
+      precedent = sorte;
+    };
     const vider = () => {
-      const p = paragraphe(enCours);
-      if (p.trim()) blocs.push(p);
+      ajouter(paragraphe(enCours), null);
       enCours = '';
     };
     for (const enfant of Array.from(conteneur.childNodes)) {
       if (enfant.nodeType === Node.ELEMENT_NODE && BLOCS.has(enfant.tagName)) {
         vider();
-        const md = blocMd(enfant, options);
-        if (md.trim()) blocs.push(md);
+        ajouter(blocMd(enfant, options), enfant);
       } else {
         enCours += noeudEnLigneMd(enfant, options);
       }
     }
     vider();
-    return blocs.join('\n\n');
+    return sortie;
   }
 
   /**

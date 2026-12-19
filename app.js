@@ -11,12 +11,22 @@ const EN_LIGNE = !['localhost', '127.0.0.1'].includes(location.hostname)
   || new URLSearchParams(location.search).has('api');
 
 /*
- * Mes Notes : interface à la manière d'Evernote.
- * Colonne 1 : navigation (toutes les notes, raccourcis, carnets, tags, corbeille).
- * Colonne 2 : liste des notes de la vue choisie, triée et filtrée.
- * Colonne 3 : la note, modifiable directement (editeur.js).
+ * Mes Notes : « une feuille, une idée ».
+ * Au centre, la page : la salutation et une page blanche, ou la note ouverte
+ * (modifiable directement, editeur.js), ou le graphe en grand.
+ * À gauche, deux volets qu'on appelle et qui se rangent : les carnets
+ * (toutes les notes, raccourcis, piles, carnets, tags, corbeille) et la liste
+ * des notes de la vue choisie. Cmd + K ouvre la palette : chercher, ouvrir, agir.
  * Les notes sont des fichiers Markdown, lus et écrits par serveur.py.
  */
+
+/* ---------- Thème : automatique, clair ou sombre (mémorisé sur cet appareil) ---------- */
+const CLE_THEME = 'mes-notes-theme';
+const THEMES = ['auto', 'clair', 'sombre'];
+let theme = THEMES.includes(localStorage.getItem(CLE_THEME)) ? localStorage.getItem(CLE_THEME) : 'auto';
+if (theme !== 'auto') document.documentElement.dataset.theme = theme;
+
+const PRENOM = 'Alain';
 
 const ANCIENNE_CLE_STOCKAGE = 'mes-notes';
 const CLE_TRI = 'mes-notes-tri';
@@ -27,10 +37,25 @@ const DELAI_RECHERCHE = 250;
 const el = {
   app: document.querySelector('.app'),
   voile: document.getElementById('voile'),
-  btnMenu: document.getElementById('btn-menu'),
   btnFermerNavigation: document.getElementById('btn-fermer-navigation'),
+  btnFermerListe: document.getElementById('btn-fermer-liste'),
+  btnMarque: document.getElementById('btn-marque'),
+  btnEpinglerVolet: document.getElementById('btn-epingler-volet'),
+  btnVoletCarnets: document.getElementById('btn-volet-carnets'),
+  btnVoletListe: document.getElementById('btn-volet-liste'),
+  btnPalette: document.getElementById('btn-palette'),
+  btnInfo: document.getElementById('btn-info'),
+  btnTheme: document.getElementById('btn-theme'),
+  panneauInfo: document.getElementById('panneau-info'),
+  colonneListe: document.querySelector('.colonne-liste'),
+  page: document.getElementById('page'),
+  salutation: document.getElementById('salutation'),
+  accueilEcrire: document.getElementById('accueil-ecrire'),
+  btnJourAccueil: document.getElementById('btn-jour-accueil'),
+  btnRecentes: document.getElementById('btn-recentes'),
+  accueilRecentes: document.getElementById('accueil-recentes'),
+  barreBlocs: document.getElementById('barre-blocs'),
   btnNouvelle: document.getElementById('btn-nouvelle'),
-  btnNouvelleAccueil: document.getElementById('btn-nouvelle-accueil'),
   recherche: document.getElementById('recherche'),
   titresSeulement: document.getElementById('titres-seulement'),
   navigation: document.querySelector('.navigation'),
@@ -50,7 +75,6 @@ const el = {
   listeNotes: document.getElementById('liste-notes'),
   accueil: document.getElementById('accueil'),
   note: document.getElementById('note'),
-  btnRetour: document.getElementById('btn-retour'),
   carnet: document.getElementById('carnet'),
   btnEpingle: document.getElementById('btn-epingle'),
   btnSource: document.getElementById('btn-source'),
@@ -62,7 +86,6 @@ const el = {
   tags: document.getElementById('tags'),
   tagsConnus: document.getElementById('liste-tags-connus'),
   barreOutils: document.getElementById('barre-outils'),
-  outilBloc: document.getElementById('outil-bloc'),
   btnDicter: document.getElementById('btn-dicter'),
   dictee: document.getElementById('dictee'),
   dicteeTexte: document.getElementById('dictee-texte'),
@@ -95,7 +118,6 @@ const el = {
   choixNouvelleLigne: document.getElementById('choix-nouvelle-ligne'),
   choixNouvelle: document.getElementById('choix-nouvelle'),
   btnNouvelleOptions: document.getElementById('btn-nouvelle-options'),
-  btnOuvrirRapide: document.getElementById('btn-ouvrir-rapide'),
   btnGrapheLocal: document.getElementById('btn-graphe-local'),
   panneauLiens: document.getElementById('panneau-liens'),
   dialogueOuvrir: document.getElementById('dialogue-ouvrir'),
@@ -441,7 +463,7 @@ function boutonMenu(type, nom, titre) {
 function elementCarnet({ nom, nombre }) {
   const li = creer('li', 'nav-ligne');
   const bouton = elementNav({
-    icone: '📓', nom, nombre,
+    icone: '', nom, nombre,
     actif: vue.type === 'carnet' && vue.valeur === nom,
     donnees: { vue: 'carnet', valeur: nom, carnet: nom },
   });
@@ -481,7 +503,7 @@ function afficherNavigation() {
     bascule.setAttribute('aria-expanded', String(!repliee));
     bascule.setAttribute('aria-label', `${repliee ? 'Déplier' : 'Replier'} la pile « ${pile.nom} »`);
     const bouton = elementNav({
-      icone: '▤', nom: pile.nom, nombre: carnets.reduce((t, c) => t + c.nombre, 0),
+      icone: '', nom: pile.nom, nombre: carnets.reduce((t, c) => t + c.nombre, 0),
       actif: vue.type === 'pile' && vue.valeur === pile.nom,
       donnees: { vue: 'pile', valeur: pile.nom, pile: pile.nom },
     });
@@ -500,7 +522,7 @@ function afficherNavigation() {
   if (sansCarnet) {
     const li = creer('li', 'nav-ligne');
     li.append(elementNav({
-      icone: '○', nom: 'Sans carnet', nombre: sansCarnet,
+      icone: '', nom: 'Sans carnet', nombre: sansCarnet,
       actif: vue.type === 'carnet' && vue.valeur === '',
       donnees: { vue: 'carnet', valeur: '', carnet: '' },
     }));
@@ -549,17 +571,60 @@ async function choisirVue(type, valeur = null) {
   }
   afficherNavigation();
   afficherListe();
+  basculerVolet('liste', true);
   el.app.dataset.ecran = 'liste';
 }
 
-function ouvrirNavigation() {
-  el.app.classList.add('navigation-ouverte');
-  el.voile.hidden = false;
+/* ---------- Volets (carnets, liste) : fermés par défaut, appelés au besoin ---------- */
+
+const CLE_VOLETS = 'mes-notes-volets';
+const petitEcran = matchMedia('(max-width: 700px)');
+const volets = { carnets: false, liste: false, epingle: false };
+try {
+  const memo = JSON.parse(localStorage.getItem(CLE_VOLETS) || '{}');
+  volets.epingle = !!memo.epingle;
+  if (!petitEcran.matches) {
+    volets.carnets = !!memo.carnets;
+    volets.liste = !!memo.liste;
+  }
+} catch { /* réglage illisible : volets fermés */ }
+
+function majVolets() {
+  el.app.classList.toggle('carnets-ouverts', volets.carnets);
+  el.app.classList.toggle('liste-ouverte', volets.liste);
+  el.navigation.inert = !volets.carnets;
+  el.colonneListe.inert = !volets.liste;
+  el.voile.hidden = !(petitEcran.matches && (volets.carnets || volets.liste));
+  el.btnVoletCarnets.setAttribute('aria-pressed', String(volets.carnets));
+  el.btnVoletListe.setAttribute('aria-pressed', String(volets.liste));
+  el.btnEpinglerVolet.setAttribute('aria-pressed', String(volets.epingle));
+  const libelle = volets.epingle ? 'Ne plus garder ce volet ouvert' : 'Garder ce volet ouvert';
+  el.btnEpinglerVolet.title = libelle;
+  el.btnEpinglerVolet.setAttribute('aria-label', libelle);
+  if (!petitEcran.matches) localStorage.setItem(CLE_VOLETS, JSON.stringify(volets));
 }
 
+function basculerVolet(nom, ouvert = !volets[nom]) {
+  if (volets[nom] === ouvert) return;
+  volets[nom] = ouvert;
+  // Sur un téléphone, un seul tiroir à la fois.
+  if (ouvert && petitEcran.matches) volets[nom === 'carnets' ? 'liste' : 'carnets'] = false;
+  majVolets();
+}
+
+function fermerVolets() {
+  volets.carnets = false;
+  volets.liste = false;
+  majVolets();
+}
+
+/** Après un choix dans les carnets : le volet se range, sauf s'il est épinglé (sur ordinateur). */
 function fermerNavigation() {
-  el.app.classList.remove('navigation-ouverte');
-  el.voile.hidden = true;
+  if (petitEcran.matches || !volets.epingle) basculerVolet('carnets', false);
+}
+
+function voletsOuverts() {
+  return volets.carnets || volets.liste;
 }
 
 /* ---------- Liste des notes (colonne 2) ---------- */
@@ -629,24 +694,21 @@ function creerElementNote(note) {
   if (note.epingle && vue.type !== 'corbeille') {
     const etoile = creer('span', 'etoile', '★');
     etoile.title = 'Dans les raccourcis';
+    etoile.setAttribute('aria-label', 'Raccourci');
     titre.append(etoile);
   }
   const texteTitre = creer('span', 'texte-titre');
   texteSurligne(texteTitre, note.titre || 'Sans titre', recherche.termes);
   titre.append(texteTitre);
 
-  const extrait = creer('p', 'note-item-extrait');
-  if (note.extrait) texteSurligne(extrait, note.extrait, recherche.titres ? [] : recherche.termes);
-  else extrait.textContent = 'Note vide';
-
-  const meta = creer('div', 'note-item-meta');
-  const date = vue.type === 'corbeille' ? 'Supprimée ' + dateCourte(note.supprime)
-    : dateCourte(el.tri.value.startsWith('cree') ? note.cree : note.modifie);
-  meta.append(creer('span', null, date));
-  if (note.carnet && !(vue.type === 'carnet')) meta.append(creer('span', 'etiquette etiquette-carnet', note.carnet));
-  for (const tag of (note.tags || []).slice(0, 3)) meta.append(creer('span', 'etiquette', '#' + tag));
-
-  li.append(titre, extrait, meta);
+  li.append(titre);
+  // Rien que le titre ; pendant une recherche, le passage où les mots ont été trouvés.
+  if (recherche.texte && note.extrait) {
+    const extrait = creer('p', 'note-item-extrait');
+    texteSurligne(extrait, note.extrait, recherche.titres ? [] : recherche.termes);
+    li.append(extrait);
+  }
+  if (vue.type === 'corbeille') li.title = 'Supprimée le ' + dateLongue(note.supprime);
   return li;
 }
 
@@ -709,12 +771,17 @@ function afficherInfos() {
 
 function afficherNote() {
   const n = noteActive;
+  if (!el.vueGraphe.hidden) fermerGraphe();
   el.accueil.hidden = true;
   el.note.hidden = false;
+  el.btnInfo.hidden = false;
+  el.page.scrollTop = 0;
   const corbeilleOuverte = !!n.dansCorbeille;
   el.bandeauCorbeille.hidden = !corbeilleOuverte;
   el.titre.value = n.titre === 'Sans titre' ? '' : n.titre;
+  el.titre.placeholder = 'Titre';
   el.titre.readOnly = corbeilleOuverte;
+  ajusterTitre();
   el.tags.value = (n.tags || []).join(', ');
   el.tags.readOnly = corbeilleOuverte;
   el.carnet.value = n.carnet || '';
@@ -724,6 +791,7 @@ function afficherNote() {
   el.btnSource.hidden = corbeilleOuverte;
   majEpingle();
   el.btnSource.setAttribute('aria-pressed', 'false');
+  el.btnSource.querySelector('.libelle').textContent = 'Voir le Markdown';
   afficherInfos();
   Editeur.charger(n.contenu, {
     lecture: corbeilleOuverte,
@@ -737,15 +805,24 @@ function afficherNote() {
 
 function majEpingle() {
   const epingle = !!noteActive?.epingle;
-  el.btnEpingle.textContent = epingle ? '★' : '☆';
   el.btnEpingle.setAttribute('aria-pressed', String(epingle));
-  const libelle = epingle ? 'Retirer des raccourcis' : 'Ajouter aux raccourcis';
-  el.btnEpingle.title = libelle;
-  el.btnEpingle.setAttribute('aria-label', libelle);
+  el.btnEpingle.querySelector('.libelle').textContent = epingle ? 'Dans les raccourcis' : 'Ajouter aux raccourcis';
+  el.btnEpingle.title = epingle ? 'Retirer des raccourcis' : 'Ajouter aux raccourcis';
+}
+
+/** Le titre s'écrit sur plusieurs lignes s'il le faut (grand titre). */
+function ajusterTitre() {
+  for (const champ of [el.titre, el.accueilEcrire]) {
+    if (champ.offsetParent === null) continue;
+    champ.style.height = 'auto';
+    champ.style.height = champ.scrollHeight + 'px';
+  }
 }
 
 async function ouvrirNote(id) {
+  if (petitEcran.matches) fermerVolets();
   if (noteActive && noteActive.id === id) {
+    if (!el.vueGraphe.hidden) fermerGraphe();
     el.app.dataset.ecran = 'note';
     return;
   }
@@ -778,7 +855,11 @@ function fermerNote() {
   noteActive = null;
   el.panneauLiens.hidden = true;
   el.note.hidden = true;
+  el.btnInfo.hidden = true;
+  basculerInfo(false);
+  el.statut.textContent = '';
   el.accueil.hidden = false;
+  afficherAccueil();
   marquerActive();
   el.app.dataset.ecran = 'liste';
 }
@@ -848,10 +929,12 @@ function enregistrerMaintenant(options = {}) {
 async function creerNote(imposees = {}) {
   await enregistrerMaintenant();
   const donnees = { titre: '', contenu: '', carnet: '', tags: [] };
-  if (vue.type === 'carnet') donnees.carnet = vue.valeur || '';
-  if (vue.type === 'pile') donnees.carnet = piles.find((p) => p.nom === vue.valeur)?.carnets[0] || '';
-  if (vue.type === 'tag') donnees.tags = [vue.valeur];
-  if (filtreTag) donnees.tags = [...new Set([...donnees.tags, filtreTag])];
+  if (!imposees.neutre) {
+    if (vue.type === 'carnet') donnees.carnet = vue.valeur || '';
+    if (vue.type === 'pile') donnees.carnet = piles.find((p) => p.nom === vue.valeur)?.carnets[0] || '';
+    if (vue.type === 'tag') donnees.tags = [vue.valeur];
+    if (filtreTag) donnees.tags = [...new Set([...donnees.tags, filtreTag])];
+  }
   if (imposees.titre !== undefined) donnees.titre = imposees.titre;
   if (imposees.contenu !== undefined) donnees.contenu = imposees.contenu;
   if (imposees.carnet !== undefined) donnees.carnet = imposees.carnet;
@@ -859,7 +942,7 @@ async function creerNote(imposees = {}) {
   if (vue.type === 'corbeille') vue = { type: 'toutes', valeur: null };
   try {
     const note = await api('POST', '/api/notes', donnees);
-    if (vue.type === 'raccourcis') {
+    if (vue.type === 'raccourcis' && !imposees.neutre) {
       Object.assign(note, await api('PUT', '/api/notes/' + encodeURIComponent(note.id), { epingle: true }));
     }
     remplacerResume(note);
@@ -869,6 +952,8 @@ async function creerNote(imposees = {}) {
     afficherListe();
     afficherNote();
     el.app.dataset.ecran = 'note';
+    if (petitEcran.matches) fermerVolets();
+    if (imposees.sansFocus) return note;
     if (donnees.titre) Editeur.focus();
     else {
       el.titre.value = '';
@@ -926,7 +1011,7 @@ async function supprimerNoteActive() {
   if (!ok) return;
   await enregistrerMaintenant();
   const id = noteActive.id;
-  const suivante = voisine(id);
+  const suivante = volets.liste ? voisine(id) : null;
   try {
     await api('DELETE', '/api/notes/' + encodeURIComponent(id));
     retirerResume(id);
@@ -953,7 +1038,7 @@ function voisine(id) {
 async function restaurerNoteActive() {
   if (!noteActive?.dansCorbeille) return;
   const id = noteActive.id;
-  const suivante = voisine(id);
+  const suivante = volets.liste ? voisine(id) : null;
   try {
     const note = await api('POST', '/api/corbeille/' + encodeURIComponent(id) + '/restaurer', {});
     corbeille = corbeille.filter((n) => n.id !== id);
@@ -1567,74 +1652,223 @@ async function creerDepuisModele(id) {
   }
 }
 
-/* --- Ouverture rapide (Cmd + O) et choix d'un modèle --- */
+/* --- Palette (Cmd + K) : chercher, ouvrir une note, lancer une commande ; et choix d'un modèle --- */
 
-let ouverture = { mode: 'ouvrir', elements: [], choix: 0 };
+let ouverture = { mode: 'palette', elements: [], choix: 0, texte: [], requete: '' };
+let minuteurPalette = null;
+let numeroPalette = 0;
 
-function ouvrirRapide(mode = 'ouvrir') {
+function ouvrirRapide(mode = 'palette') {
   if (el.dialogueOuvrir.open) return;
-  ouverture = { mode, elements: [], choix: 0 };
-  el.ouvrirTitre.textContent = mode === 'modele' ? 'Nouvelle note depuis un modèle' : 'Ouvrir une note';
-  el.ouvrirRecherche.placeholder = mode === 'modele' ? 'Nom du modèle…' : 'Titre de la note…';
+  ouverture = { mode, elements: [], choix: 0, texte: [], requete: '' };
+  el.ouvrirTitre.textContent = mode === 'modele' ? 'Nouvelle note depuis un modèle' : 'Chercher ou aller à';
+  el.ouvrirRecherche.placeholder = mode === 'modele' ? 'Nom du modèle…' : 'Chercher une note ou une commande…';
   el.ouvrirRecherche.value = '';
   majOuverture();
   el.dialogueOuvrir.showModal();
   el.ouvrirRecherche.focus();
 }
 
+const NOMS_THEMES = { auto: 'automatique', clair: 'clair', sombre: 'sombre' };
+
+/** Les commandes de la palette (celles d'une note seulement si une note est ouverte). */
+function commandesPalette() {
+  const n = noteActive && !noteActive.dansCorbeille ? noteActive : null;
+  const suivant = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  return [
+    { cle: 'nouvelle', libelle: 'Nouvelle note', icone: 'i-plume', mots: 'creer ecrire' },
+    { cle: 'jour', libelle: 'Note du jour', icone: 'i-soleil', raccourci: '⌘⇧J', mots: 'journal aujourd hui date' },
+    { cle: 'modele', libelle: 'Nouvelle note depuis un modèle…', icone: 'i-plume' },
+    { cle: 'graphe', libelle: 'Graphe des idées', icone: 'i-graphe', mots: 'carte liens connexions reseau' },
+    n && { cle: 'graphe-local', libelle: 'Graphe de cette note', icone: 'i-graphe' },
+    { cle: 'carnets', libelle: volets.carnets ? 'Ranger les carnets' : 'Afficher les carnets', icone: 'i-carnets', raccourci: '⌘1' },
+    { cle: 'liste', libelle: volets.liste ? 'Ranger la liste des notes' : 'Afficher la liste des notes', icone: 'i-liste', raccourci: '⌘2' },
+    { cle: 'raccourcis', libelle: 'Raccourcis', icone: 'i-etoile' },
+    n && { cle: 'epingle', libelle: n.epingle ? 'Retirer cette note des raccourcis' : 'Ajouter cette note aux raccourcis', icone: 'i-etoile' },
+    n && { cle: 'info', libelle: 'Carnet, tags et dates de cette note', icone: 'i-info' },
+    n && { cle: 'source', libelle: Editeur.enModeSource() ? 'Revenir à la note mise en forme' : 'Voir le Markdown de cette note', icone: 'i-code', raccourci: '⌘E' },
+    { cle: 'theme', libelle: `Thème : passer en ${NOMS_THEMES[suivant]}`, icone: 'i-theme', mots: 'theme clair sombre nuit jour apparence couleurs' },
+    { cle: 'accueil', libelle: "Page d'accueil", icone: 'i-plume' },
+    { cle: 'corbeille', libelle: 'Corbeille', icone: 'i-corbeille', mots: 'supprimees restaurer' },
+    n && { cle: 'supprimer', libelle: 'Mettre cette note à la corbeille', icone: 'i-corbeille' },
+  ].filter(Boolean).map((c) => ({ type: 'commande', groupe: 'Commandes', ...c }));
+}
+
 function majOuverture() {
   const brut = el.ouvrirRecherche.value.trim();
   const termes = normaliser(brut).split(/\s+/).filter(Boolean);
   const debut = normaliser(brut);
-  const source = ouverture.mode === 'modele' ? modeles() : notes;
-  const elements = source
+  ouverture.requete = brut;
+  const parTitre = (liste) => liste
     .filter((n) => termes.every((t) => normaliser(n.titre).includes(t)))
     .sort((a, b) => (normaliser(b.titre).startsWith(debut) - normaliser(a.titre).startsWith(debut))
-      || (b.modifie || '').localeCompare(a.modifie || ''))
-    .slice(0, 30)
-    .map((n) => ({ id: n.id, titre: n.titre, carnet: n.carnet }));
-  if (ouverture.mode === 'ouvrir' && brut && !source.some((n) => normaliser(n.titre).trim() === debut)) {
-    elements.push({ nouvelle: true, titre: brut });
+      || (b.modifie || '').localeCompare(a.modifie || ''));
+  const versElement = (groupe) => (n) => ({ type: 'note', groupe, id: n.id, titre: n.titre, carnet: n.carnet });
+
+  let elements = [];
+  if (ouverture.mode === 'modele') {
+    elements = parTitre(modeles()).slice(0, 30).map(versElement(null));
+  } else if (!termes.length) {
+    const recentes = [...notes].sort((a, b) => (b.modifie || '').localeCompare(a.modifie || '')).slice(0, 5);
+    elements = [...recentes.map(versElement('Récemment')), ...commandesPalette()];
+  } else {
+    const titres = parTitre(notes).slice(0, 8).map(versElement('Notes'));
+    const dejaLa = new Set(titres.map((e) => e.id));
+    const textes = ouverture.texte.filter((r) => !dejaLa.has(r.id)).slice(0, 6)
+      .map((r) => ({ type: 'texte', groupe: 'Dans le texte', id: r.id, titre: r.titre, carnet: r.carnet, extrait: r.extrait }));
+    const commandes = commandesPalette().filter((c) => termes.every((t) => normaliser(c.libelle + ' ' + (c.mots || '')).includes(t)));
+    elements = [...titres, ...commandes, ...textes];
+    if (!notes.some((n) => normaliser(n.titre).trim() === debut)) elements.push({ type: 'nouvelle', groupe: 'Aller plus loin', titre: brut });
+    elements.push({ type: 'chercher', groupe: 'Aller plus loin', titre: brut });
   }
   ouverture.elements = elements;
   ouverture.choix = 0;
   dessinerOuverture();
 }
 
+/** Recherche dans le texte des notes, un peu après la frappe ; les titres s'affichent tout de suite. */
+function programmerTextePalette() {
+  clearTimeout(minuteurPalette);
+  const requete = el.ouvrirRecherche.value.trim();
+  const numero = ++numeroPalette;
+  if (ouverture.mode !== 'palette' || normaliser(requete).length < 2) return;
+  minuteurPalette = setTimeout(async () => {
+    try {
+      const resultats = await api('GET', `/api/recherche?q=${encodeURIComponent(requete)}`);
+      if (numero !== numeroPalette || !el.dialogueOuvrir.open) return;
+      const choix = ouverture.choix;
+      ouverture.texte = resultats;
+      majOuverture();
+      ouverture.choix = Math.min(choix, ouverture.elements.length - 1);
+      dessinerOuverture();
+    } catch { /* la recherche dans le texte est un plus : les titres restent */ }
+  }, 180);
+}
+
+function icone(nom) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'ic');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#' + nom);
+  svg.append(use);
+  return svg;
+}
+
 function dessinerOuverture() {
   const { elements, choix } = ouverture;
   if (!elements.length) {
-    el.ouvrirListe.replaceChildren(creer('li', 'ouvrir-vide', ouverture.mode === 'modele' ? 'Aucun modèle ne correspond.' : 'Tapez un titre.'));
+    el.ouvrirListe.replaceChildren(creer('li', 'ouvrir-vide', ouverture.mode === 'modele' ? 'Aucun modèle ne correspond.' : 'Rien ne correspond.'));
+    el.ouvrirRecherche.removeAttribute('aria-activedescendant');
     return;
   }
-  el.ouvrirListe.replaceChildren(...elements.map((e, i) => {
-    const li = creer('li', 'ouvrir-element' + (i === choix ? ' choisi' : ''));
+  const termes = normaliser(ouverture.requete).split(/\s+/).filter(Boolean);
+  const lignes = [];
+  let groupe = null;
+  elements.forEach((e, i) => {
+    if (e.groupe && e.groupe !== groupe) {
+      groupe = e.groupe;
+      const titreGroupe = creer('li', 'ouvrir-groupe', groupe);
+      titreGroupe.setAttribute('role', 'presentation');
+      lignes.push(titreGroupe);
+    }
+    const classes = ['ouvrir-element'];
+    if (i === choix) classes.push('choisi');
+    if (e.type === 'commande') classes.push('ouvrir-commande');
+    if (e.type === 'nouvelle' || e.type === 'chercher') classes.push('ouvrir-nouvelle');
+    const li = creer('li', classes.join(' '));
+    li.id = 'palette-' + i;
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(i === choix));
     li.dataset.index = i;
-    if (e.nouvelle) li.append(creer('span', 'ouvrir-nouvelle', `+ Créer la note « ${e.titre} »`));
-    else {
-      const titre = creer('span', 'ouvrir-element-titre');
-      texteSurligne(titre, e.titre || 'Sans titre', normaliser(el.ouvrirRecherche.value).split(/\s+/).filter(Boolean));
-      li.append(titre);
-      if (e.carnet) li.append(creer('small', null, e.carnet));
+    if (e.type === 'commande') li.append(icone(e.icone));
+    else if (e.type === 'nouvelle') li.append(icone('i-plus'));
+    else if (e.type === 'chercher') li.append(icone('i-chercher'));
+    const corps = creer('span', 'ouvrir-element-corps');
+    const titre = creer('span', 'ouvrir-element-titre');
+    if (e.type === 'nouvelle') titre.textContent = `Créer la note « ${e.titre} »`;
+    else if (e.type === 'chercher') titre.textContent = `Chercher « ${e.titre} » dans toutes les notes`;
+    else if (e.type === 'commande') titre.textContent = e.libelle;
+    else texteSurligne(titre, e.titre || 'Sans titre', termes);
+    corps.append(titre);
+    if (e.type === 'texte' && e.extrait) {
+      const extrait = creer('span', 'ouvrir-extrait');
+      texteSurligne(extrait, e.extrait, termes);
+      corps.append(extrait);
     }
-    return li;
-  }));
+    li.append(corps);
+    const aDroite = e.raccourci || ((e.type === 'note' || e.type === 'texte') ? e.carnet : '');
+    if (aDroite) li.append(creer('small', null, aDroite));
+    lignes.push(li);
+  });
+  el.ouvrirListe.replaceChildren(...lignes);
+  el.ouvrirRecherche.setAttribute('aria-activedescendant', 'palette-' + choix);
   el.ouvrirListe.querySelector('.choisi')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Met la recherche de la liste sur ce texte, dans toutes les notes (mots surlignés dans la note ouverte). */
+async function chercherPartout(texte, montrerListe = true) {
+  if (vue.type !== 'toutes') {
+    vue = { type: 'toutes', valeur: null };
+    filtreTag = '';
+    afficherNavigation();
+  }
+  el.recherche.value = texte;
+  el.titresSeulement.checked = false;
+  await lancerRecherche();
+  if (montrerListe) {
+    basculerVolet('liste', true);
+    el.listeNotes.querySelector('.note-item')?.focus();
+  }
 }
 
 async function validerOuverture(index) {
   const choix = ouverture.elements[index];
   if (!choix) return;
+  const requete = ouverture.requete;
   el.dialogueOuvrir.close();
-  fermerNavigation();
-  if (ouverture.mode === 'modele') return creerDepuisModele(choix.id);
-  if (choix.nouvelle) return creerNote({ titre: choix.titre });
-  return ouvrirNoteParId(choix.id);
+  if (ouverture.mode === 'modele') {
+    fermerNavigation();
+    return creerDepuisModele(choix.id);
+  }
+  switch (choix.type) {
+    case 'nouvelle': return creerNote({ titre: choix.titre });
+    case 'chercher': return chercherPartout(requete);
+    case 'texte':
+      await chercherPartout(requete, false);
+      return ouvrirNoteParId(choix.id);
+    case 'commande': return executerCommande(choix.cle);
+    default: return ouvrirNoteParId(choix.id);
+  }
 }
 
-el.ouvrirRecherche.addEventListener('input', majOuverture);
+function executerCommande(cle) {
+  switch (cle) {
+    case 'nouvelle': return creerNote();
+    case 'jour': return noteDuJour();
+    case 'modele': return choisirModele();
+    case 'graphe': return ouvrirGraphe();
+    case 'graphe-local': return noteActive && ouvrirGraphe(noteActive.id);
+    case 'carnets': return basculerVolet('carnets');
+    case 'liste': return basculerVolet('liste');
+    case 'raccourcis': return choisirVue('raccourcis');
+    case 'corbeille': return choisirVue('corbeille');
+    case 'epingle': return basculerEpingle();
+    case 'info': return basculerInfo(true);
+    case 'source': return basculerSource();
+    case 'theme': return changerTheme();
+    case 'accueil': return allerAccueil();
+    case 'supprimer': return supprimerNoteActive();
+    default: return null;
+  }
+}
+
+el.ouvrirRecherche.addEventListener('input', () => {
+  ouverture.texte = [];
+  majOuverture();
+  programmerTextePalette();
+});
 el.ouvrirRecherche.addEventListener('keydown', (e) => {
   const n = ouverture.elements.length;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) {
@@ -1665,9 +1899,11 @@ function couleurNoeud(noeud) {
 }
 
 async function ouvrirGraphe(centre = null) {
-  fermerNavigation();
+  fermerVolets();
+  basculerInfo(false);
   await enregistrerMaintenant();
   grapheCentre = centre;
+  el.page.hidden = true;
   el.vueGraphe.hidden = false;
   document.body.classList.add('graphe-ouvert');
   el.grapheFiltre.hidden = !!centre;
@@ -1763,6 +1999,7 @@ function dessinerGraphe() {
 function fermerGraphe() {
   Graphe.arreter();
   el.vueGraphe.hidden = true;
+  el.page.hidden = false;
   document.body.classList.remove('graphe-ouvert');
 }
 
@@ -1774,11 +2011,8 @@ el.vueGraphe.addEventListener('click', (e) => {
   const zoom = e.target.closest('[data-zoom]');
   if (zoom) Graphe.zoom(Number(zoom.dataset.zoom));
 });
-el.vueGraphe.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') fermerGraphe();
-});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (!el.vueGraphe.hidden) dessinerGraphe();
+  if (theme === 'auto') appliquerTheme();
 });
 
 /* ---------- Reprise des notes de l'ancienne version ---------- */
@@ -1811,7 +2045,7 @@ async function migrerStockageLocal() {
 
 Editeur.initialiser(
   {
-    zone: el.zone, source: el.source, barre: el.barreOutils, outilBloc: el.outilBloc, champFichier: el.fichier,
+    zone: el.zone, source: el.source, barre: el.barreOutils, outilBloc: null, champFichier: el.fichier, blocs: el.barreBlocs,
     btnDicter: el.btnDicter, dictee: el.dictee, dicteeTexte: el.dicteeTexte, dicteeArreter: el.dicteeArreter,
   },
   {
@@ -1826,21 +2060,175 @@ Editeur.initialiser(
   },
 );
 
-el.btnNouvelle.addEventListener('click', () => creerNote());
-el.btnNouvelleAccueil.addEventListener('click', () => creerNote());
+el.btnNouvelle.addEventListener('click', () => {
+  fermerNavigation();
+  creerNote();
+});
 el.btnNouvelleOptions.addEventListener('click', (e) => {
   e.stopPropagation();
   ouvrirMenu(el.btnNouvelleOptions, 'nouvelle', null);
 });
-el.btnOuvrirRapide.addEventListener('click', () => ouvrirRapide());
 el.btnGrapheLocal.addEventListener('click', () => noteActive && ouvrirGraphe(noteActive.id));
-el.btnMenu.addEventListener('click', ouvrirNavigation);
-el.btnFermerNavigation.addEventListener('click', fermerNavigation);
-el.voile.addEventListener('click', fermerNavigation);
-el.btnRetour.addEventListener('click', async () => {
-  await enregistrerMaintenant();
-  el.app.dataset.ecran = 'liste';
+
+/* --- Barre du haut, volets --- */
+el.btnPalette.addEventListener('click', () => ouvrirRapide());
+el.btnVoletCarnets.addEventListener('click', () => basculerVolet('carnets'));
+el.btnVoletListe.addEventListener('click', () => basculerVolet('liste'));
+el.btnFermerNavigation.addEventListener('click', () => basculerVolet('carnets', false));
+el.btnFermerListe.addEventListener('click', () => basculerVolet('liste', false));
+el.btnEpinglerVolet.addEventListener('click', () => {
+  volets.epingle = !volets.epingle;
+  majVolets();
 });
+el.voile.addEventListener('click', fermerVolets);
+el.btnMarque.addEventListener('click', allerAccueil);
+petitEcran.addEventListener('change', () => {
+  if (petitEcran.matches) fermerVolets();
+  else majVolets();
+});
+
+/* --- Thème : automatique → clair → sombre --- */
+function appliquerTheme() {
+  if (theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  const libelle = `Thème : ${NOMS_THEMES[theme]}${theme === 'auto' ? ' (comme le système)' : ''}`;
+  el.btnTheme.title = libelle + '. Cliquer pour changer.';
+  el.btnTheme.setAttribute('aria-label', libelle);
+  const fond = getComputedStyle(document.documentElement).getPropertyValue('--fond').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fond);
+  if (!el.vueGraphe.hidden) dessinerGraphe();
+}
+
+function changerTheme() {
+  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+  localStorage.setItem(CLE_THEME, theme);
+  appliquerTheme();
+}
+el.btnTheme.addEventListener('click', changerTheme);
+
+/* --- Panneau ⓘ : carnet, tags, dates, raccourci, Markdown, corbeille --- */
+function basculerInfo(ouvert = el.panneauInfo.hidden) {
+  if (ouvert && !noteActive) return;
+  el.panneauInfo.hidden = !ouvert;
+  el.btnInfo.setAttribute('aria-expanded', String(ouvert));
+}
+el.btnInfo.addEventListener('click', (e) => {
+  e.stopPropagation();
+  basculerInfo();
+});
+document.addEventListener('click', (e) => {
+  if (!el.panneauInfo.hidden && !el.panneauInfo.contains(e.target) && !el.btnInfo.contains(e.target)
+      && !e.target.closest('dialog')) basculerInfo(false);
+});
+
+/* --- Dictée : dans la note ouverte, ou dans une nouvelle note depuis l'accueil --- */
+el.btnDicter.hidden = !Editeur.dicteePossible();
+el.btnDicter.addEventListener('mousedown', (e) => e.preventDefault()); // garder le curseur dans la note
+el.btnDicter.addEventListener('click', async () => {
+  if (!noteActive || noteActive.dansCorbeille) {
+    const note = await creerNote({ neutre: true, sansFocus: true });
+    if (!note) return;
+    Editeur.focus();
+  }
+  Editeur.dicter();
+});
+
+/* --- Premier écran : la salutation, et une page blanche où une note naît --- */
+function salutation() {
+  const heure = new Date().getHours();
+  return `${heure >= 18 || heure < 5 ? 'Bonsoir' : 'Bonjour'}, ${PRENOM}.`;
+}
+
+function afficherAccueil() {
+  el.salutation.textContent = salutation();
+  if (!el.accueilRecentes.hidden) remplirRecentes();
+  ajusterTitre();
+}
+
+function remplirRecentes() {
+  const recentes = [...notes].sort((a, b) => (b.modifie || '').localeCompare(a.modifie || '')).slice(0, 6);
+  el.accueilRecentes.replaceChildren(...recentes.map((n) => {
+    const li = creer('li');
+    const bouton = creer('button', null, n.titre || 'Sans titre');
+    bouton.type = 'button';
+    bouton.dataset.ouvrir = n.id;
+    li.append(bouton);
+    return li;
+  }));
+}
+
+async function allerAccueil() {
+  await enregistrerMaintenant();
+  if (!el.vueGraphe.hidden) fermerGraphe();
+  fermerNote();
+  fermerNavigation();
+  if (!petitEcran.matches) el.accueilEcrire.focus();
+}
+
+// La première ligne écrite devient le titre de la nouvelle note ; Entrée passe au texte.
+let creationAccueil = null;
+let accueilVersTexte = false;
+
+async function creerDepuisAccueil() {
+  const [premiere, ...reste] = el.accueilEcrire.value.split('\n');
+  const note = await creerNote({
+    titre: premiere.replace(/\s+/g, ' ').trim().slice(0, 200),
+    contenu: reste.join('\n').trim(),
+    neutre: true,
+    sansFocus: true,
+  });
+  creationAccueil = null;
+  if (!note) return;
+  // Ce qui a été tapé pendant la création : la première ligne rejoint le titre, la suite le texte.
+  const [ligne1, ...suite] = el.accueilEcrire.value.split('\n');
+  const actuel = ligne1.replace(/\s+/g, ' ').trim().slice(0, 200);
+  const texte = suite.join('\n').trim();
+  el.accueilEcrire.value = '';
+  if (actuel && actuel !== el.titre.value) {
+    el.titre.value = actuel;
+    programmerSauvegarde();
+  }
+  if (texte && texte !== reste.join('\n').trim()) Editeur.remplacerContenu(texte);
+  ajusterTitre();
+  if (accueilVersTexte || texte) Editeur.focus();
+  else {
+    el.titre.focus();
+    el.titre.setSelectionRange(el.titre.value.length, el.titre.value.length);
+  }
+  accueilVersTexte = false;
+}
+
+function lancerCreationAccueil() {
+  if (!creationAccueil && el.accueilEcrire.value.trim()) creationAccueil = creerDepuisAccueil();
+}
+
+el.accueilEcrire.addEventListener('input', (e) => {
+  ajusterTitre();
+  if (!e.isComposing) lancerCreationAccueil();
+});
+el.accueilEcrire.addEventListener('compositionend', lancerCreationAccueil);
+el.accueilEcrire.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  if (!el.accueilEcrire.value.trim()) return;
+  accueilVersTexte = true;
+  // Si la note est encore en train d'être créée, la suite de la frappe va à la ligne (elle ira dans le texte).
+  if (creationAccueil) el.accueilEcrire.setRangeText('\n', el.accueilEcrire.value.length, el.accueilEcrire.value.length, 'end');
+  lancerCreationAccueil();
+});
+el.btnJourAccueil.addEventListener('click', noteDuJour);
+el.btnRecentes.addEventListener('click', () => {
+  const ouvrir = el.accueilRecentes.hidden;
+  if (ouvrir) remplirRecentes();
+  el.accueilRecentes.hidden = !ouvrir;
+  el.btnRecentes.setAttribute('aria-expanded', String(ouvrir));
+});
+el.accueilRecentes.addEventListener('click', (e) => {
+  const bouton = e.target.closest('[data-ouvrir]');
+  if (bouton) ouvrirNoteParId(bouton.dataset.ouvrir);
+});
+el.alerte.addEventListener('click', () => { el.alerte.hidden = true; });
+window.addEventListener('resize', ajusterTitre);
 
 // Navigation : vues, carnets, tags, menu d'un carnet
 el.navigation.addEventListener('click', (e) => {
@@ -2004,7 +2392,10 @@ el.filtresActifs.addEventListener('click', (e) => {
 // Recherche
 el.recherche.addEventListener('input', programmerRecherche);
 el.recherche.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') effacerRecherche();
+  if (e.key === 'Escape' && el.recherche.value) {
+    e.preventDefault();
+    effacerRecherche();
+  }
   if (e.key === 'Enter') {
     clearTimeout(minuteurRecherche);
     lancerRecherche();
@@ -2013,7 +2404,11 @@ el.recherche.addEventListener('keydown', (e) => {
 el.titresSeulement.addEventListener('change', lancerRecherche);
 
 // Champs de la note
-el.titre.addEventListener('input', programmerSauvegarde);
+el.titre.addEventListener('input', () => {
+  if (/\n/.test(el.titre.value)) el.titre.value = el.titre.value.replace(/\s*\n\s*/g, ' ');
+  ajusterTitre();
+  programmerSauvegarde();
+});
 let titreAvantEdition = null;
 el.titre.addEventListener('focus', () => { titreAvantEdition = noteActive?.titre ?? null; });
 el.titre.addEventListener('change', async () => {
@@ -2052,15 +2447,23 @@ function basculerSource() {
   if (!noteActive || noteActive.dansCorbeille) return;
   const source = Editeur.basculerSource();
   el.btnSource.setAttribute('aria-pressed', String(source));
-  const libelle = source ? 'Revenir à la note mise en forme' : 'Voir le Markdown';
-  el.btnSource.title = libelle;
-  el.btnSource.setAttribute('aria-label', libelle);
+  el.btnSource.querySelector('.libelle').textContent = source ? 'Revenir à la note mise en forme' : 'Voir le Markdown';
 }
 
 // Raccourcis clavier
 document.addEventListener('keydown', (e) => {
   const cmd = e.metaKey || e.ctrlKey;
-  if (e.key === 'Escape' && !el.menu.hidden) fermerMenu();
+  if (e.key === 'Escape') {
+    // Échap range ce qui est ouvert, du plus proche au plus lointain.
+    if (!el.menu.hidden) return fermerMenu();
+    if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (!el.panneauInfo.hidden) {
+      basculerInfo(false);
+      el.btnInfo.focus();
+    } else if (!el.vueGraphe.hidden) fermerGraphe();
+    else if (voletsOuverts()) fermerVolets();
+    return;
+  }
   if (!cmd) return;
   const touche = e.key.toLowerCase();
   if (touche === 's') {
@@ -2071,13 +2474,28 @@ document.addEventListener('keydown', (e) => {
     basculerSource();
   } else if (touche === 'f' && e.shiftKey) {
     e.preventDefault();
+    basculerVolet('liste', true);
     el.recherche.focus();
-  } else if (touche === 'o' && !e.shiftKey) {
+  } else if ((touche === 'k' || touche === 'o') && !e.shiftKey && !e.altKey) {
+    if (e.defaultPrevented) return; // Cmd + K sur du texte sélectionné : un lien (editeur.js)
     e.preventDefault();
     ouvrirRapide();
   } else if (touche === 'j' && e.shiftKey) {
     e.preventDefault();
     noteDuJour();
+  } else if (e.key === '\\' || e.code === 'Backslash') {
+    // Cmd + \ (en AZERTY, \ se tape avec Maj + Option : les modificateurs sont acceptés).
+    e.preventDefault();
+    if (voletsOuverts()) fermerVolets();
+    else {
+      volets.carnets = true;
+      volets.liste = !petitEcran.matches;
+      majVolets();
+    }
+  } else if ((e.code === 'Digit1' || e.code === 'Digit2') && !e.altKey) {
+    // Par la position de la touche : en AZERTY, la touche 1 donne « & » sans Maj.
+    e.preventDefault();
+    basculerVolet(e.code === 'Digit1' ? 'carnets' : 'liste');
   }
 });
 
@@ -2086,7 +2504,15 @@ window.addEventListener('focus', async () => {
   if (modifications()) return;
   try {
     await fileSauvegarde;
+    const avant = noteActive;
     await chargerTout();
+    if (noteActive !== avant) {
+      // Une note a été ouverte ou créée pendant le rechargement : la liste reçue peut ne pas la connaître encore.
+      if (noteActive && !noteActive.dansCorbeille && !notes.some((n) => n.id === noteActive.id)) remplacerResume(noteActive);
+      afficherNavigation();
+      afficherListe();
+      return;
+    }
     if (recherche.texte) await lancerRecherche();
     if (noteActive && !noteActive.dansCorbeille && !Editeur.estSale()) {
       const resume = notes.find((n) => n.id === noteActive.id);
@@ -2099,6 +2525,7 @@ window.addEventListener('focus', async () => {
     }
     afficherNavigation();
     afficherListe();
+    if (!noteActive) afficherAccueil();
     if (contenus) chargerContenus().catch(() => {});
   } catch { /* serveur arrêté : on garde l'affichage */ }
 });
@@ -2250,6 +2677,11 @@ async function demarrerEnLigne() {
 
 /* ---------- Démarrage ---------- */
 
+majVolets();
+appliquerTheme();
+afficherAccueil();
+if (!petitEcran.matches) el.accueilEcrire.focus();
+
 (async function demarrer() {
   try {
     if (EN_LIGNE) await demarrerEnLigne();
@@ -2257,6 +2689,7 @@ async function demarrerEnLigne() {
     await chargerTout();
     afficherNavigation();
     afficherListe();
+    afficherAccueil();
     if (reprises) afficherAlerte(`${reprises} note${reprises > 1 ? 's' : ''} de l'ancienne version ${reprises > 1 ? 'ont' : 'a'} été transférée${reprises > 1 ? 's' : ''} dans vos fichiers.`, 'info');
   } catch (e) {
     if (EN_LIGNE) return afficherAlerte(`Impossible d'ouvrir vos notes : ${e.message}`);

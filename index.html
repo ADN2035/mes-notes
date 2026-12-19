@@ -10,38 +10,72 @@
   <link rel="icon" type="image/png" href="icone.png">
   <link rel="apple-touch-icon" href="icone.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#4f46e5">
+  <meta name="theme-color" content="#FCFCFB">
 </head>
 <body>
+  <!-- Icônes : un trait fin, dessinées une fois ici et reprises par <use href="#…"> -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-carnets" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M9.5 4.5v15"/></symbol>
+    <symbol id="i-liste" viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h9"/></symbol>
+    <symbol id="i-chercher" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 000 16z" fill="currentColor"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></symbol>
+    <symbol id="i-graphe" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.3"/><circle cx="18" cy="8" r="2.3"/><circle cx="10" cy="18" r="2.3"/><path d="M8.3 6.9l7.4.7M6.9 8.7l2.2 7.1M16.5 9.9l-4.8 6.3"/></symbol>
+    <symbol id="i-plume" viewBox="0 0 24 24"><path d="M19.5 4.5c-6 .3-10.5 4.2-12.4 10L5.5 19l4.5-1.6c5.8-1.9 9.7-6.4 9.5-12.9z"/><path d="M14 10l-8.5 9"/></symbol>
+    <symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></symbol>
+    <symbol id="i-etoile" viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1L12 16.3l-4.6 2.4.9-5.1-3.8-3.6 5.2-.8z"/></symbol>
+    <symbol id="i-corbeille" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5M13.5 10.5v5"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></symbol>
+    <symbol id="i-epingle" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3zM12 13.5V20"/></symbol>
+    <symbol id="i-fermer" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="i-moins" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-cadre" viewBox="0 0 24 24"><path d="M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></symbol>
+    <symbol id="i-gras" viewBox="0 0 24 24"><path d="M7.5 5h5.5a3.5 3.5 0 010 7H7.5zM7.5 12H14a3.5 3.5 0 010 7H7.5z"/></symbol>
+    <symbol id="i-italique" viewBox="0 0 24 24"><path d="M10.5 5H18M6 19h7.5M14.5 5l-5 14"/></symbol>
+    <symbol id="i-barre" viewBox="0 0 24 24"><path d="M5 12h14M16 7.5C15.2 6 13.8 5 12 5c-2.5 0-4 1.3-4 3.2M8 16.5c.8 1.5 2.2 2.5 4 2.5 2.5 0 4-1.3 4-3.2"/></symbol>
+    <symbol id="i-accolades" viewBox="0 0 24 24"><path d="M9 5c-2 0-2.5 1-2.5 2.5v2C6.5 11 6 12 4.5 12c1.5 0 2 1 2 2.5v2C6.5 18 7 19 9 19M15 5c2 0 2.5 1 2.5 2.5v2c0 1.5.5 2.5 2 2.5-1.5 0-2 1-2 2.5v2c0 1.5-.5 2.5-2.5 2.5"/></symbol>
+    <symbol id="i-lien" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+    <symbol id="i-puces" viewBox="0 0 24 24"><path d="M10 7h10M10 12h10M10 17h10"/><circle cx="5.5" cy="7" r=".9" fill="currentColor"/><circle cx="5.5" cy="12" r=".9" fill="currentColor"/><circle cx="5.5" cy="17" r=".9" fill="currentColor"/></symbol>
+    <symbol id="i-numeros" viewBox="0 0 24 24"><path d="M10 7h10M10 12h10M10 17h10M4.5 5.5h1.3V9M4.5 15h2.3l-2.3 3.5h2.4"/></symbol>
+    <symbol id="i-cases" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.3l2.4 2.4 4.6-5"/></symbol>
+    <symbol id="i-tableau" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M4 14.5h16M10 5v14"/></symbol>
+    <symbol id="i-trait" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+    <symbol id="i-trombone" viewBox="0 0 24 24"><path d="M18 11.5l-6.4 6.4a4 4 0 01-5.7-5.7l7.1-7.1a2.7 2.7 0 013.8 3.8l-7 7a1.3 1.3 0 01-1.9-1.9l6.4-6.4"/></symbol>
+    <symbol id="i-titre" viewBox="0 0 24 24"><path d="M6 5v14M18 5v14M6 12h12"/></symbol>
+    <symbol id="i-sous-titre" viewBox="0 0 24 24"><path d="M5 7v10M13 7v10M5 12h8M16.5 11.5c.5-1 1.3-1.5 2.2-1.5 1.2 0 2 .8 2 1.9 0 1.6-2 2.6-4.2 5.1h4.4"/></symbol>
+    <symbol id="i-citation" viewBox="0 0 24 24"><path d="M6 6v12M10 9h9M10 13h9M10 17h6"/></symbol>
+    <symbol id="i-bloc-code" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 10l-2 2 2 2M14.5 10l2 2-2 2"/></symbol>
+  </svg>
+
   <div class="app" data-ecran="liste">
 
-    <!-- Colonne 1 : navigation -->
-    <nav class="navigation" aria-label="Navigation">
+    <!-- Volet 1 : carnets (fermé par défaut) -->
+    <nav class="navigation volet" id="volet-carnets" aria-label="Carnets et vues">
       <header class="navigation-entete">
-        <h1>Mes Notes</h1>
-        <button id="btn-fermer-navigation" class="btn-icone seulement-petit" title="Fermer le menu" aria-label="Fermer le menu">✕</button>
+        <button id="btn-marque" class="marque" type="button" title="Page d'accueil"><span class="marque-signe" aria-hidden="true">∴</span>Mes Notes</button>
+        <button id="btn-epingler-volet" class="btn-icone seulement-grand" type="button" aria-pressed="false" title="Garder ce volet ouvert" aria-label="Garder ce volet ouvert"><svg class="ic" aria-hidden="true"><use href="#i-epingle"/></svg></button>
+        <button id="btn-fermer-navigation" class="btn-icone seulement-petit" type="button" title="Fermer" aria-label="Fermer le volet des carnets"><svg class="ic" aria-hidden="true"><use href="#i-fermer"/></svg></button>
       </header>
-      <div class="nouvelle-groupe">
-        <button id="btn-nouvelle" class="btn btn-primary btn-nouvelle">+ Nouvelle note</button>
-        <button id="btn-nouvelle-options" class="btn btn-primary btn-nouvelle-options" title="Nouvelle note depuis un modèle, note du jour" aria-label="Autres façons de créer une note" aria-haspopup="menu">▾</button>
-      </div>
 
-      <div class="recherche-bloc">
-        <input id="recherche" class="recherche" type="search" placeholder="Rechercher…" aria-label="Rechercher dans les notes">
-        <label class="case-option"><input id="titres-seulement" type="checkbox"> Titres seulement</label>
+      <div class="nouvelle-groupe">
+        <button id="btn-nouvelle" class="btn-nouvelle" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plume"/></svg>Nouvelle note</button>
+        <button id="btn-nouvelle-options" class="btn-icone btn-nouvelle-options" type="button" title="Nouvelle note depuis un modèle, note du jour" aria-label="Autres façons de créer une note" aria-haspopup="menu"><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
       </div>
 
       <ul class="nav-liste">
-        <li><button class="nav-element" data-vue="toutes"><span class="nav-icone" aria-hidden="true">≡</span><span class="nav-nom">Toutes les notes</span><span class="nav-compte" id="compte-toutes"></span></button></li>
-        <li><button class="nav-element" data-outil="jour" title="Ouvrir ou créer la note d'aujourd'hui (Cmd + Maj + J)"><span class="nav-icone" aria-hidden="true">📅</span><span class="nav-nom">Note du jour</span></button></li>
-        <li><button class="nav-element" data-outil="graphe" title="Voir les notes et leurs liens"><span class="nav-icone" aria-hidden="true">🕸</span><span class="nav-nom">Graphe</span></button></li>
-        <li><button class="nav-element" data-vue="raccourcis"><span class="nav-icone" aria-hidden="true">★</span><span class="nav-nom">Raccourcis</span><span class="nav-compte" id="compte-raccourcis"></span></button></li>
+        <li><button class="nav-element" data-vue="toutes"><span class="nav-nom">Toutes les notes</span><span class="nav-compte" id="compte-toutes"></span></button></li>
+        <li><button class="nav-element" data-outil="jour" title="Ouvrir ou créer la note d'aujourd'hui (Cmd + Maj + J)"><span class="nav-nom">Note du jour</span></button></li>
+        <li><button class="nav-element" data-outil="graphe" title="Voir les notes et leurs liens"><span class="nav-nom">Graphe des idées</span></button></li>
+        <li><button class="nav-element" data-vue="raccourcis"><span class="nav-nom">Raccourcis</span><span class="nav-compte" id="compte-raccourcis"></span></button></li>
       </ul>
 
       <section class="nav-section">
         <header class="nav-section-entete">
           <h2>Carnets</h2>
-          <button id="btn-nouveau-carnet" class="btn-icone" title="Nouveau carnet ou nouvelle pile" aria-label="Nouveau carnet ou nouvelle pile" aria-haspopup="menu">+</button>
+          <button id="btn-nouveau-carnet" class="btn-icone btn-mini" title="Nouveau carnet ou nouvelle pile" aria-label="Nouveau carnet ou nouvelle pile" aria-haspopup="menu"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </header>
         <ul id="liste-carnets" class="nav-liste"></ul>
       </section>
@@ -54,7 +88,7 @@
       </section>
 
       <ul class="nav-liste nav-bas">
-        <li><button class="nav-element" data-vue="corbeille"><span class="nav-icone" aria-hidden="true">🗑</span><span class="nav-nom">Corbeille</span><span class="nav-compte" id="compte-corbeille"></span></button></li>
+        <li><button class="nav-element" data-vue="corbeille"><span class="nav-nom">Corbeille</span><span class="nav-compte" id="compte-corbeille"></span></button></li>
       </ul>
 
       <!-- Version en ligne seulement -->
@@ -63,115 +97,164 @@
         <button id="btn-deconnecter" class="btn-lien" type="button">Déconnecter cet appareil</button>
       </div>
     </nav>
-    <div class="voile" id="voile" hidden></div>
 
-    <!-- Colonne 2 : liste des notes -->
-    <section class="colonne-liste" aria-label="Liste des notes">
+    <!-- Volet 2 : liste des notes (fermé par défaut) -->
+    <section class="colonne-liste volet" id="volet-liste" aria-label="Liste des notes">
       <header class="liste-entete">
         <div class="liste-titre-ligne">
-          <button id="btn-menu" class="btn-icone seulement-moyen" title="Menu" aria-label="Ouvrir le menu">☰</button>
           <h2 id="titre-vue">Toutes les notes</h2>
-          <button id="btn-ouvrir-rapide" class="btn-icone" title="Ouvrir une note par son titre (Cmd + O)" aria-label="Ouvrir une note par son titre">🔍</button>
+          <button id="btn-fermer-liste" class="btn-icone seulement-petit" type="button" title="Fermer" aria-label="Fermer la liste des notes"><svg class="ic" aria-hidden="true"><use href="#i-fermer"/></svg></button>
         </div>
         <p id="compteur" class="compteur"></p>
-        <div class="liste-outils">
-          <select id="tri" aria-label="Trier les notes">
-            <option value="modifie">Modifiées récemment</option>
-            <option value="modifie-ancien">Modifiées il y a longtemps</option>
-            <option value="cree">Créées récemment</option>
-            <option value="cree-ancien">Créées il y a longtemps</option>
-            <option value="titre">Titre (A → Z)</option>
-            <option value="titre-inverse">Titre (Z → A)</option>
-          </select>
-          <select id="filtre-tag" aria-label="Filtrer par tag"></select>
-        </div>
+        <input id="recherche" class="recherche" type="search" placeholder="Filtrer ces notes…" aria-label="Rechercher dans les notes">
+        <details class="liste-options">
+          <summary>Trier et filtrer</summary>
+          <div class="liste-outils">
+            <select id="tri" aria-label="Trier les notes">
+              <option value="modifie">Modifiées récemment</option>
+              <option value="modifie-ancien">Modifiées il y a longtemps</option>
+              <option value="cree">Créées récemment</option>
+              <option value="cree-ancien">Créées il y a longtemps</option>
+              <option value="titre">Titre (A → Z)</option>
+              <option value="titre-inverse">Titre (Z → A)</option>
+            </select>
+            <select id="filtre-tag" aria-label="Filtrer par tag"></select>
+            <label class="case-option"><input id="titres-seulement" type="checkbox"> Chercher dans les titres seulement</label>
+          </div>
+        </details>
         <div id="filtres-actifs" class="filtres-actifs"></div>
       </header>
-      <p id="alerte" class="alerte" role="alert" hidden></p>
       <p id="liste-vide" class="liste-vide" hidden></p>
       <ul id="liste-notes" class="liste-notes"></ul>
     </section>
 
-    <!-- Colonne 3 : la note -->
-    <main class="colonne-note">
-      <div id="accueil" class="accueil">
-        <p>Sélectionnez une note ou créez-en une nouvelle.</p>
-        <button id="btn-nouvelle-accueil" class="btn btn-primary">Créer une note</button>
+    <div class="voile" id="voile" hidden></div>
+
+    <!-- La page -->
+    <main class="colonne-note" id="principal">
+      <header class="barre-haut">
+        <div class="barre-gauche">
+          <button id="btn-volet-carnets" class="btn-icone" type="button" aria-pressed="false" aria-controls="volet-carnets" title="Carnets (Cmd + 1)" aria-label="Carnets"><svg class="ic" aria-hidden="true"><use href="#i-carnets"/></svg></button>
+          <button id="btn-volet-liste" class="btn-icone" type="button" aria-pressed="false" aria-controls="volet-liste" title="Liste des notes (Cmd + 2)" aria-label="Liste des notes"><svg class="ic" aria-hidden="true"><use href="#i-liste"/></svg></button>
+        </div>
+        <button id="btn-palette" class="pilule" type="button" aria-haspopup="dialog" title="Chercher une note ou une commande (Cmd + K)"><svg class="ic" aria-hidden="true"><use href="#i-chercher"/></svg><span class="pilule-texte">Chercher ou aller à…</span><kbd>⌘K</kbd></button>
+        <div class="barre-droite">
+          <span id="statut" class="statut" role="status" aria-live="polite"></span>
+          <button id="btn-info" class="btn-icone" type="button" aria-expanded="false" aria-controls="panneau-info" title="Carnet, tags et dates de la note" aria-label="Informations sur la note" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></button>
+          <button id="btn-theme" class="btn-icone" type="button" title="Thème : automatique" aria-label="Thème : automatique"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
+          <button id="btn-dicter" class="btn-icone btn-dicter" type="button" title="Dicter : parlez, le texte s'écrit dans la note (Safari)" aria-label="Dicter" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg></button>
+        </div>
+      </header>
+
+      <p id="alerte" class="alerte" role="alert" hidden></p>
+
+      <div id="dictee" class="dictee" role="status" aria-live="polite" hidden>
+        <span class="dictee-point" aria-hidden="true"></span>
+        <span id="dictee-texte" class="dictee-texte">Je vous écoute…</span>
+        <button type="button" id="dictee-arreter" class="btn btn-secondaire">Arrêter</button>
       </div>
 
-      <article id="note" class="note" hidden>
-        <header class="note-entete">
-          <button type="button" id="btn-retour" class="btn-icone seulement-petit" title="Retour à la liste" aria-label="Retour à la liste">←</button>
-          <label class="champ-carnet" title="Carnet de la note">
-            <span aria-hidden="true">📓</span>
-            <select id="carnet" aria-label="Carnet de la note"></select>
-          </label>
-          <div class="note-actions">
-            <button type="button" id="btn-epingle" class="btn-icone" aria-pressed="false" title="Ajouter aux raccourcis" aria-label="Ajouter aux raccourcis">☆</button>
-            <button type="button" id="btn-graphe-local" class="btn-icone" title="Graphe de cette note et de ses voisines" aria-label="Graphe de cette note">🕸</button>
-            <button type="button" id="btn-source" class="btn-icone" aria-pressed="false" title="Voir le Markdown" aria-label="Voir le Markdown">&lt;/&gt;</button>
-            <button type="button" id="btn-supprimer" class="btn-icone btn-icone-danger" title="Mettre à la corbeille" aria-label="Mettre à la corbeille">🗑</button>
+      <div id="page" class="page">
+        <!-- Premier écran : une salutation et une page blanche -->
+        <section id="accueil" class="accueil" aria-labelledby="salutation">
+          <h1 id="salutation" class="salutation">Bonjour.</h1>
+          <textarea id="accueil-ecrire" class="accueil-ecrire" rows="1" placeholder="Écrire…" aria-label="Commencer une nouvelle note : la première ligne devient son titre" spellcheck="true"></textarea>
+          <div class="accueil-pied">
+            <button id="btn-jour-accueil" class="lien-discret lien-jour" type="button">Note du jour</button>
+            <button id="btn-recentes" class="lien-discret" type="button" aria-expanded="false" aria-controls="accueil-recentes">Récemment</button>
+          </div>
+          <ul id="accueil-recentes" class="accueil-recentes" hidden></ul>
+        </section>
+
+        <article id="note" class="note" hidden>
+          <div class="note-feuille">
+            <div id="bandeau-corbeille" class="bandeau-corbeille" hidden>
+              <span>Cette note est dans la corbeille.</span>
+              <button type="button" id="btn-restaurer" class="btn btn-primary">Restaurer</button>
+            </div>
+            <textarea id="titre" class="champ-titre" rows="1" placeholder="Titre" maxlength="200" aria-label="Titre de la note" spellcheck="true"></textarea>
+            <div id="zone" class="zone" contenteditable="true" spellcheck="true" aria-label="Contenu de la note" aria-multiline="true"></div>
+            <textarea id="source" class="source" hidden aria-label="Contenu de la note en Markdown" spellcheck="false"></textarea>
+          </div>
+          <aside id="panneau-liens" class="panneau-liens" aria-label="Liens de la note" hidden></aside>
+        </article>
+      </div>
+
+      <!-- Graphe des notes, en grand dans la page -->
+      <section id="vue-graphe" class="vue-graphe" aria-labelledby="graphe-titre" hidden>
+        <header class="graphe-entete">
+          <h2 id="graphe-titre">Graphe</h2>
+          <div class="graphe-options">
+            <select id="graphe-filtre" aria-label="Notes à montrer"></select>
+            <label class="case-option"><input id="graphe-apparentees" type="checkbox" checked> Notes apparentées</label>
+            <label class="case-option"><input id="graphe-isolees" type="checkbox"> Masquer les notes seules</label>
+            <label class="case-option"><input id="graphe-modeles" type="checkbox"> Modèles</label>
+          </div>
+          <div class="graphe-boutons">
+            <button type="button" class="btn-icone" data-zoom="-1" title="Dézoomer" aria-label="Dézoomer"><svg class="ic" aria-hidden="true"><use href="#i-moins"/></svg></button>
+            <button type="button" class="btn-icone" data-zoom="1" title="Zoomer" aria-label="Zoomer"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button type="button" class="btn-icone" data-zoom="0" title="Tout voir" aria-label="Tout voir"><svg class="ic" aria-hidden="true"><use href="#i-cadre"/></svg></button>
+            <button type="button" id="graphe-fermer" class="btn-icone" title="Fermer le graphe (Échap)" aria-label="Fermer le graphe"><svg class="ic" aria-hidden="true"><use href="#i-fermer"/></svg></button>
           </div>
         </header>
+        <canvas id="graphe-canvas" class="graphe-canvas" aria-label="Graphe des notes : survolez une note pour lire son titre, cliquez pour l'ouvrir"></canvas>
+        <p id="graphe-info" class="graphe-info"></p>
+        <ul id="graphe-legende" class="graphe-legende"></ul>
+      </section>
 
-        <div id="bandeau-corbeille" class="bandeau-corbeille" hidden>
-          <span>Cette note est dans la corbeille.</span>
-          <button type="button" id="btn-restaurer" class="btn btn-primary">Restaurer</button>
+      <!-- Bouton ⓘ : ce qui entoure la note -->
+      <div id="panneau-info" class="panneau-info" role="dialog" aria-label="Informations sur la note" hidden>
+        <label class="info-ligne">
+          <span>Carnet</span>
+          <select id="carnet" aria-label="Carnet de la note"></select>
+        </label>
+        <label class="info-ligne">
+          <span>Tags</span>
+          <input id="tags" type="text" placeholder="séparés par des virgules" aria-label="Tags" list="liste-tags-connus">
+        </label>
+        <datalist id="liste-tags-connus"></datalist>
+        <p id="infos-note" class="infos-note"></p>
+        <div class="info-actions">
+          <button type="button" id="btn-epingle" class="info-action" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-etoile"/></svg><span class="libelle">Ajouter aux raccourcis</span></button>
+          <button type="button" id="btn-graphe-local" class="info-action"><svg class="ic" aria-hidden="true"><use href="#i-graphe"/></svg><span class="libelle">Graphe de cette note</span></button>
+          <button type="button" id="btn-source" class="info-action" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><span class="libelle">Voir le Markdown</span></button>
+          <button type="button" id="btn-supprimer" class="info-action info-danger"><svg class="ic" aria-hidden="true"><use href="#i-corbeille"/></svg><span class="libelle">Mettre à la corbeille</span></button>
         </div>
+      </div>
 
-        <input id="titre" class="champ-titre" type="text" placeholder="Titre" maxlength="200" aria-label="Titre de la note">
-        <div class="note-infos-ligne">
-          <span id="infos-note" class="infos-note"></span>
-          <label class="champ-tags">
-            <span aria-hidden="true">#</span>
-            <input id="tags" type="text" placeholder="Ajouter des tags, séparés par des virgules" aria-label="Tags" list="liste-tags-connus">
-          </label>
-          <datalist id="liste-tags-connus"></datalist>
+      <!-- Barre de mise en forme : apparaît au-dessus du texte sélectionné -->
+      <div id="barre-outils" class="barre-outils" role="toolbar" aria-label="Mise en forme">
+        <button type="button" data-bloc="h2" title="Titre" aria-label="Titre" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-titre"/></svg></button>
+        <button type="button" data-bloc="h3" title="Sous-titre" aria-label="Sous-titre" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sous-titre"/></svg></button>
+        <button type="button" data-bloc="blockquote" title="Citation" aria-label="Citation" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-citation"/></svg></button>
+        <span class="separateur" aria-hidden="true"></span>
+        <button type="button" data-commande="bold" title="Gras (Cmd + B)" aria-label="Gras"><svg class="ic" aria-hidden="true"><use href="#i-gras"/></svg></button>
+        <button type="button" data-commande="italic" title="Italique (Cmd + I)" aria-label="Italique"><svg class="ic" aria-hidden="true"><use href="#i-italique"/></svg></button>
+        <button type="button" data-commande="strikeThrough" title="Barré" aria-label="Barré"><svg class="ic" aria-hidden="true"><use href="#i-barre"/></svg></button>
+        <button type="button" data-commande="code" title="Code" aria-label="Code dans le texte"><svg class="ic" aria-hidden="true"><use href="#i-accolades"/></svg></button>
+        <button type="button" data-commande="lien" title="Lien (Cmd + K)" aria-label="Insérer un lien"><svg class="ic" aria-hidden="true"><use href="#i-lien"/></svg></button>
+        <span class="separateur" aria-hidden="true"></span>
+        <button type="button" data-commande="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces"><svg class="ic" aria-hidden="true"><use href="#i-puces"/></svg></button>
+        <button type="button" data-commande="insertOrderedList" title="Liste numérotée" aria-label="Liste numérotée"><svg class="ic" aria-hidden="true"><use href="#i-numeros"/></svg></button>
+        <button type="button" data-commande="taches" title="Liste de cases à cocher" aria-label="Liste de cases à cocher"><svg class="ic" aria-hidden="true"><use href="#i-cases"/></svg></button>
+      </div>
+
+      <!-- « + » dans la marge d'une ligne vide : insérer un bloc -->
+      <div id="barre-blocs" class="barre-blocs" hidden>
+        <button type="button" class="blocs-plus" aria-expanded="false" aria-controls="blocs-menu" title="Insérer : liste, cases, tableau, pièce jointe…" aria-label="Insérer un bloc"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <div id="blocs-menu" class="blocs-menu" role="toolbar" aria-label="Insérer un bloc" hidden>
+          <button type="button" data-commande="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces"><svg class="ic" aria-hidden="true"><use href="#i-puces"/></svg></button>
+          <button type="button" data-commande="insertOrderedList" title="Liste numérotée" aria-label="Liste numérotée"><svg class="ic" aria-hidden="true"><use href="#i-numeros"/></svg></button>
+          <button type="button" data-commande="taches" title="Cases à cocher" aria-label="Cases à cocher"><svg class="ic" aria-hidden="true"><use href="#i-cases"/></svg></button>
+          <button type="button" data-bloc="h2" title="Titre" aria-label="Titre"><svg class="ic" aria-hidden="true"><use href="#i-titre"/></svg></button>
+          <button type="button" data-bloc="blockquote" title="Citation" aria-label="Citation"><svg class="ic" aria-hidden="true"><use href="#i-citation"/></svg></button>
+          <button type="button" data-bloc="pre" title="Bloc de code" aria-label="Bloc de code"><svg class="ic" aria-hidden="true"><use href="#i-bloc-code"/></svg></button>
+          <button type="button" data-commande="tableau" title="Tableau" aria-label="Insérer un tableau"><svg class="ic" aria-hidden="true"><use href="#i-tableau"/></svg></button>
+          <button type="button" data-commande="insertHorizontalRule" title="Ligne de séparation" aria-label="Ligne de séparation"><svg class="ic" aria-hidden="true"><use href="#i-trait"/></svg></button>
+          <button type="button" data-commande="piece-jointe" title="Joindre une image ou un fichier" aria-label="Joindre un fichier"><svg class="ic" aria-hidden="true"><use href="#i-trombone"/></svg></button>
         </div>
-
-        <div id="barre-outils" class="barre-outils" role="toolbar" aria-label="Mise en forme">
-          <select id="outil-bloc" aria-label="Style du paragraphe" title="Style du paragraphe">
-            <option value="p">Texte</option>
-            <option value="h1">Titre 1</option>
-            <option value="h2">Titre 2</option>
-            <option value="h3">Titre 3</option>
-            <option value="blockquote">Citation</option>
-            <option value="pre">Code</option>
-          </select>
-          <span class="separateur" aria-hidden="true"></span>
-          <button type="button" data-commande="bold" title="Gras (Cmd + B)" aria-label="Gras"><b>G</b></button>
-          <button type="button" data-commande="italic" title="Italique (Cmd + I)" aria-label="Italique"><i>I</i></button>
-          <button type="button" data-commande="strikeThrough" title="Barré" aria-label="Barré"><s>S</s></button>
-          <button type="button" data-commande="code" title="Code" aria-label="Code dans le texte">{ }</button>
-          <span class="separateur" aria-hidden="true"></span>
-          <button type="button" data-commande="insertUnorderedList" title="Liste à puces" aria-label="Liste à puces">•≡</button>
-          <button type="button" data-commande="insertOrderedList" title="Liste numérotée" aria-label="Liste numérotée">1≡</button>
-          <button type="button" data-commande="taches" title="Liste de cases à cocher" aria-label="Liste de cases à cocher">☑</button>
-          <span class="separateur" aria-hidden="true"></span>
-          <button type="button" data-commande="lien" title="Lien (Cmd + K)" aria-label="Insérer un lien">🔗</button>
-          <button type="button" data-commande="tableau" title="Tableau" aria-label="Insérer un tableau">▦</button>
-          <button type="button" data-commande="insertHorizontalRule" title="Ligne de séparation" aria-label="Ligne de séparation">―</button>
-          <button type="button" data-commande="piece-jointe" title="Joindre une image ou un fichier" aria-label="Joindre un fichier">📎</button>
-          <input id="fichier" type="file" multiple hidden>
-          <span class="separateur" aria-hidden="true"></span>
-          <button type="button" id="btn-dicter" data-commande="dicter" title="Dicter : parlez, le texte s'écrit dans la note (Safari)" aria-label="Dicter" aria-pressed="false">🎤</button>
-        </div>
-
-        <div id="dictee" class="dictee" role="status" aria-live="polite" hidden>
-          <span class="dictee-point" aria-hidden="true"></span>
-          <span id="dictee-texte" class="dictee-texte">Je vous écoute…</span>
-          <button type="button" id="dictee-arreter" class="btn btn-secondaire">Arrêter</button>
-        </div>
-
-        <div id="zone" class="zone" contenteditable="true" spellcheck="true" aria-label="Contenu de la note" aria-multiline="true"></div>
-        <textarea id="source" class="source" hidden aria-label="Contenu de la note en Markdown" spellcheck="false"></textarea>
-
-        <section id="panneau-liens" class="panneau-liens" aria-label="Liens de la note" hidden></section>
-
-        <footer class="note-pied">
-          <span id="statut" class="statut"></span>
-        </footer>
-      </article>
+      </div>
+      <input id="fichier" type="file" multiple hidden>
     </main>
   </div>
 
@@ -237,37 +320,18 @@
     </form>
   </dialog>
 
-  <!-- Ouverture rapide d'une note, ou choix d'un modèle -->
-  <dialog id="dialogue-ouvrir" class="dialogue dialogue-ouvrir">
+  <!-- Palette (Cmd + K) : chercher une note, l'ouvrir, lancer une commande. Sert aussi au choix d'un modèle. -->
+  <dialog id="dialogue-ouvrir" class="dialogue palette" aria-labelledby="ouvrir-titre">
     <form method="dialog">
-      <h2 id="ouvrir-titre">Ouvrir une note</h2>
-      <input id="ouvrir-recherche" class="recherche" type="search" placeholder="Titre de la note…" autocomplete="off" aria-label="Titre de la note" aria-controls="ouvrir-liste">
-      <ul id="ouvrir-liste" class="ouvrir-liste" role="listbox" aria-label="Notes trouvées"></ul>
-      <p class="ouvrir-aide">↑ ↓ pour choisir, Entrée pour ouvrir, Échap pour fermer</p>
+      <h2 id="ouvrir-titre" class="visuellement-cache">Chercher ou aller à</h2>
+      <div class="palette-champ">
+        <svg class="ic" aria-hidden="true"><use href="#i-chercher"/></svg>
+        <input id="ouvrir-recherche" type="search" placeholder="Chercher une note ou une commande…" autocomplete="off" aria-label="Chercher une note ou une commande" aria-controls="ouvrir-liste">
+      </div>
+      <ul id="ouvrir-liste" class="ouvrir-liste" role="listbox" aria-label="Résultats"></ul>
+      <p class="ouvrir-aide">↑ ↓ pour choisir · Entrée pour ouvrir · Échap pour fermer</p>
     </form>
   </dialog>
-
-  <!-- Graphe des notes -->
-  <div id="vue-graphe" class="vue-graphe" role="dialog" aria-modal="true" aria-labelledby="graphe-titre" hidden>
-    <header class="graphe-entete">
-      <h2 id="graphe-titre">Graphe</h2>
-      <div class="graphe-options">
-        <select id="graphe-filtre" aria-label="Notes à montrer"></select>
-        <label class="case-option"><input id="graphe-apparentees" type="checkbox" checked> Notes apparentées</label>
-        <label class="case-option"><input id="graphe-isolees" type="checkbox"> Masquer les notes seules</label>
-        <label class="case-option"><input id="graphe-modeles" type="checkbox"> Modèles</label>
-      </div>
-      <div class="graphe-boutons">
-        <button type="button" class="btn-icone" data-zoom="-1" title="Dézoomer" aria-label="Dézoomer">−</button>
-        <button type="button" class="btn-icone" data-zoom="1" title="Zoomer" aria-label="Zoomer">+</button>
-        <button type="button" class="btn-icone" data-zoom="0" title="Tout voir" aria-label="Tout voir">⤢</button>
-        <button type="button" id="graphe-fermer" class="btn-icone" title="Fermer le graphe (Échap)" aria-label="Fermer le graphe">✕</button>
-      </div>
-    </header>
-    <canvas id="graphe-canvas" class="graphe-canvas" aria-label="Graphe des notes : survolez une note pour lire son titre, cliquez pour l'ouvrir"></canvas>
-    <p id="graphe-info" class="graphe-info"></p>
-    <ul id="graphe-legende" class="graphe-legende"></ul>
-  </div>
 
   <!-- Menu d'un carnet, d'une pile ou du bouton + (rempli par app.js) -->
   <div id="menu" class="menu" role="menu" hidden></div>

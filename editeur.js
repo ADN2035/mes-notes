@@ -11,6 +11,7 @@
  */
 const Editeur = (() => {
   let zone, source, barre, outilBloc, champFichier;
+  let blocs, blocsPlus, blocsMenu;     // « + » dans la marge d'une ligne vide
   let btnDicter, bandeauDictee, texteDictee;
   let options = {};
   let sale = false;
@@ -20,8 +21,10 @@ const Editeur = (() => {
   const BLOCS_STYLE = ['H1', 'H2', 'H3', 'BLOCKQUOTE', 'PRE', 'P'];
 
   function initialiser(elements, opts) {
-    ({ zone, source, barre, outilBloc, champFichier } = elements);
+    ({ zone, source, barre, outilBloc = null, champFichier, blocs = null } = elements);
     ({ btnDicter, dictee: bandeauDictee, dicteeTexte: texteDictee } = elements);
+    blocsPlus = blocs?.querySelector('.blocs-plus') || null;
+    blocsMenu = blocs?.querySelector('.blocs-menu') || null;
     options = opts;
     elements.dicteeArreter.addEventListener('click', arreterDictee);
     document.execCommand('defaultParagraphSeparator', false, 'p');
@@ -31,8 +34,12 @@ const Editeur = (() => {
       normaliserTaches();
       changer();
       suivreCompletion();
+      positionnerOutils();
     });
-    zone.addEventListener('blur', () => setTimeout(fermerCompletion, 150));
+    zone.addEventListener('blur', () => {
+      setTimeout(fermerCompletion, 150);
+      setTimeout(positionnerOutils, 0);
+    });
     zone.addEventListener('change', (e) => {
       if (e.target.matches('input[type="checkbox"]')) {
         e.target.closest('li')?.classList.toggle('faite', e.target.checked);
@@ -48,20 +55,22 @@ const Editeur = (() => {
     zone.addEventListener('drop', deposer);
     source.addEventListener('input', changer);
 
-    // Garder la sélection quand on clique sur un bouton de la barre.
-    barre.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) e.preventDefault();
-    });
-    barre.addEventListener('click', (e) => {
-      const bouton = e.target.closest('button[data-commande]');
-      if (bouton) commande(bouton.dataset.commande);
-    });
-    outilBloc.addEventListener('change', () => {
+    // Garder la sélection (et le curseur) quand on clique sur un bouton des barres.
+    for (const barreOutils of [barre, blocs].filter(Boolean)) {
+      barreOutils.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) e.preventDefault();
+      });
+      barreOutils.addEventListener('click', clicOutil);
+    }
+    outilBloc?.addEventListener('change', () => {
       zone.focus();
       document.execCommand('formatBlock', false, '<' + outilBloc.value + '>');
       normaliserTaches();
       changer();
     });
+    // La barre suit le texte sélectionné quand la page défile ou change de taille.
+    document.addEventListener('scroll', positionnerOutils, true);
+    window.addEventListener('resize', positionnerOutils);
     champFichier.addEventListener('change', async () => {
       for (const fichier of champFichier.files) await insererFichier(fichier);
       champFichier.value = '';
@@ -87,6 +96,7 @@ const Editeur = (() => {
     zone.hidden = false;
     source.hidden = true;
     barre.hidden = lecture;
+    cacherOutils();
     sale = false;
     zone.scrollTop = 0;
     if (termes.length) {
@@ -120,6 +130,7 @@ const Editeur = (() => {
       source.hidden = false;
       barre.classList.add('desactivee');
       modeSource = true;
+      cacherOutils();
       source.focus();
     } else {
       zone.replaceChildren(Markdown.rendre(source.value, { casesActives: !lectureSeule, integrer: options.integrer }));
@@ -136,6 +147,106 @@ const Editeur = (() => {
   }
 
   /* ---------- Barre d'outils ---------- */
+
+  function clicOutil(e) {
+    if (e.target.closest('.blocs-plus')) {
+      basculerMenuBlocs();
+      return;
+    }
+    const bouton = e.target.closest('button[data-commande], button[data-bloc]');
+    if (!bouton) return;
+    if (bouton.dataset.bloc) basculerBloc(bouton.dataset.bloc);
+    else commande(bouton.dataset.commande);
+    fermerMenuBlocs();
+    positionnerOutils();
+  }
+
+  /** Titre, citation, bloc de code… ; le même bouton une seconde fois rend un paragraphe. */
+  function basculerBloc(balise) {
+    if (lectureSeule || modeSource) return;
+    zone.focus();
+    const bloc = blocCourant();
+    const actuel = bloc ? bloc.tagName.toLowerCase() : 'p';
+    document.execCommand('formatBlock', false, '<' + (actuel === balise ? 'p' : balise) + '>');
+    aplatirParagraphes();
+    normaliserTaches();
+    changer();
+  }
+
+  /* --- Barre flottante (texte sélectionné) et « + » (ligne vide) --- */
+
+  function cacherOutils() {
+    barre?.classList.remove('visible');
+    if (blocs) blocs.hidden = true;
+    fermerMenuBlocs();
+  }
+
+  function fermerMenuBlocs() {
+    if (!blocsMenu) return;
+    blocsMenu.hidden = true;
+    blocsPlus?.setAttribute('aria-expanded', 'false');
+  }
+
+  function basculerMenuBlocs() {
+    if (!blocsMenu) return;
+    const ouvrir = blocsMenu.hidden;
+    blocsMenu.hidden = !ouvrir;
+    blocsPlus.setAttribute('aria-expanded', String(ouvrir));
+  }
+
+  /** Le bloc de premier niveau de la zone qui contient le curseur. */
+  function ligneCourante(selection) {
+    let noeud = selection.anchorNode;
+    if (!noeud || !zone.contains(noeud) || noeud === zone) {
+      return noeud === zone ? zone.childNodes[selection.anchorOffset] || zone.lastChild : null;
+    }
+    while (noeud.parentNode && noeud.parentNode !== zone) noeud = noeud.parentNode;
+    return noeud;
+  }
+
+  function positionnerOutils() {
+    if (!zone || lectureSeule || modeSource || zone.hidden) return cacherOutils();
+    const selection = document.getSelection();
+    const dansLesOutils = barre.contains(document.activeElement) || blocs?.contains(document.activeElement);
+    const active = document.activeElement === zone || dansLesOutils;
+    if (!active || !selection.rangeCount || !zone.contains(selection.anchorNode)) return cacherOutils();
+
+    // Du texte sélectionné : la barre de mise en forme, juste au-dessus.
+    if (!selection.isCollapsed && zone.contains(selection.focusNode)) {
+      if (blocs) blocs.hidden = true;
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      if (!rect.width && !rect.height) return cacherOutils();
+      barre.classList.add('visible');
+      const largeur = barre.offsetWidth;
+      const hauteur = barre.offsetHeight;
+      const x = Math.max(8, Math.min(rect.left + rect.width / 2 - largeur / 2, window.innerWidth - largeur - 8));
+      // Sur un écran tactile, le menu du système s'affiche au-dessus : la barre va dessous.
+      const tactile = matchMedia('(pointer: coarse)').matches;
+      let y = tactile ? rect.bottom + 12 : rect.top - hauteur - 10;
+      if (y < 8) y = rect.bottom + 10;
+      barre.style.left = x + 'px';
+      barre.style.top = Math.min(y, window.innerHeight - hauteur - 8) + 'px';
+      return;
+    }
+    barre.classList.remove('visible');
+
+    // Le curseur sur une ligne vide : un petit « + » dans la marge.
+    if (!blocs) return;
+    const ligne = ligneCourante(selection);
+    const vide = ligne && ligne.nodeType === Node.ELEMENT_NODE && ['P', 'DIV'].includes(ligne.tagName)
+      && !ligne.textContent.trim() && !ligne.querySelector('img, input, table');
+    if (!vide) {
+      blocs.hidden = true;
+      fermerMenuBlocs();
+      return;
+    }
+    const rect = ligne.getBoundingClientRect();
+    const zoneRect = zone.getBoundingClientRect();
+    blocs.hidden = false;
+    const hauteur = blocsPlus.offsetHeight || 26;
+    blocs.style.left = Math.max(4, zoneRect.left - hauteur - 14) + 'px';
+    blocs.style.top = (rect.top + (rect.height - hauteur) / 2) + 'px';
+  }
 
   function commande(nom) {
     if (lectureSeule || modeSource) return;
@@ -170,9 +281,14 @@ const Editeur = (() => {
 
   function suivreSelection() {
     if (dicteeActive) memoriserCurseur();
+    positionnerOutils();
     if (lectureSeule || modeSource || document.activeElement !== zone) return;
     const bloc = blocCourant();
-    outilBloc.value = bloc ? bloc.tagName.toLowerCase() : 'p';
+    const nom = bloc ? bloc.tagName.toLowerCase() : 'p';
+    if (outilBloc) outilBloc.value = nom;
+    for (const bouton of barre.querySelectorAll('button[data-bloc]')) {
+      bouton.setAttribute('aria-pressed', String(bouton.dataset.bloc === nom));
+    }
   }
 
   function listeCourante() {
@@ -498,7 +614,8 @@ const Editeur = (() => {
       arreterDictee();
       return;
     }
-    if (cmd && e.key.toLowerCase() === 'k') {
+    if (cmd && e.key.toLowerCase() === 'k' && !document.getSelection().isCollapsed) {
+      // Cmd + K sur du texte sélectionné : un lien. Sinon, la palette (app.js).
       e.preventDefault();
       insererLien();
     } else if (e.key === 'Enter' && !e.shiftKey && !cmd) {
@@ -905,5 +1022,11 @@ const Editeur = (() => {
     return plage.toString();
   }
 
-  return { initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus, arreterDictee, remplirIntegrees, remplacerContenu };
+  function dicter() { commande('dicter'); }
+  function dicteePossible() { return etatDictee() === 'ok'; }
+
+  return {
+    initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus,
+    arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible,
+  };
 })();

@@ -252,6 +252,11 @@ const Liens = (() => {
       .map(([id, score]) => ({ id, titre: etat.notes.get(id).titre, score: Math.round(score * 100) / 100 }));
   }
 
+  /** Les mots qui comptent dans un texte (sans accents, sans mots vides ni nombres), chacun une fois. */
+  function motsUtiles(texte) {
+    return [...new Set(mots(texte || '').filter((m) => !MOTS_VIDES.has(m) && !/^\d+$/.test(m)))];
+  }
+
   /** Les notes vers lesquelles celle-ci mène, par ses liens [[ ]] : [{ id, titre }]. */
   function suites(id) {
     const vues = new Set();
@@ -384,7 +389,7 @@ const Liens = (() => {
   }
 
   return {
-    construire, resoudre, retroliens, mentionsNonLiees, apparentees, graphe, titres, contenu, proches, suites, relies, estModele,
+    construire, resoudre, retroliens, mentionsNonLiees, apparentees, graphe, titres, contenu, proches, motsUtiles, suites, relies, estModele,
     extraire, trouverMention, renommerLiens, cle, normaliser,
     get etat() { return etat; },
   };

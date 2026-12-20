@@ -2035,6 +2035,8 @@ function ouvrirRapide(mode = 'palette') {
   majOuverture();
   el.dialogueOuvrir.showModal();
   el.ouvrirRecherche.focus();
+  // La recherche par idée a besoin du texte des notes.
+  if (!contenus) chargerContenus().then(() => { if (el.dialogueOuvrir.open && ouverture.requete) majOuverture(); }).catch(() => {});
 }
 
 const NOMS_THEMES = { auto: 'automatique', clair: 'clair', sombre: 'sombre' };
@@ -2086,13 +2088,46 @@ function majOuverture() {
     const textes = ouverture.texte.filter((r) => !dejaLa.has(r.id)).slice(0, 6)
       .map((r) => ({ type: 'texte', groupe: 'Dans le texte', id: r.id, titre: r.titre, carnet: r.carnet, extrait: r.extrait }));
     const commandes = commandesPalette().filter((c) => termes.every((t) => normaliser(c.libelle + ' ' + (c.mots || '')).includes(t)));
-    elements = [...titres, ...commandes, ...textes];
+    elements = [...titres, ...commandes, ...textes, ...notesParIdee(brut, new Set([...dejaLa, ...textes.map((r) => r.id)]))];
     if (!notes.some((n) => normaliser(n.titre).trim() === debut)) elements.push({ type: 'nouvelle', groupe: 'Aller plus loin', titre: brut });
     elements.push({ type: 'chercher', groupe: 'Aller plus loin', titre: brut });
   }
   ouverture.elements = elements;
   ouverture.choix = 0;
   dessinerOuverture();
+}
+
+/**
+ * Recherche par idée : une phrase (« l'idée où je disais que… ») trouve les notes qui partagent
+ * ses mots rares, même sans tous les mots ni dans le même ordre. Calculé dans le navigateur.
+ */
+function notesParIdee(phrase, exclure) {
+  if (ouverture.mode !== 'palette' || !contenus) return [];
+  const motsCles = Liens.motsUtiles(phrase);
+  if (motsCles.length < 2) return [];
+  return Liens.proches(phrase, { exclure, max: 5, seuil: 0.08 }).map((p) => {
+    const n = notes.find((x) => x.id === p.id);
+    return n && { type: 'texte', groupe: 'Par idée', id: n.id, titre: n.titre, carnet: n.carnet,
+      extrait: phraseQuiParle(contenus[n.id] || '', motsCles), termes: motsCles };
+  }).filter(Boolean);
+}
+
+/** La phrase de la note qui contient le plus de ces mots. */
+function phraseQuiParle(texte, motsCles) {
+  const cles = new Set(motsCles);
+  let meilleure = '';
+  let score = 0;
+  const propre = texte.replace(/```[\s\S]*?```/g, ' ').replace(/!?\[\[([^\]|]*)\|?([^\]]*)\]\]/g, (m, a, b) => b || a);
+  for (const brute of propre.split(/\n+|(?<=[.!?…])\s+/)) {
+    const p = brute.replace(/^[\s>#*+\-\d.)[\]xX]+/, '').replace(/[*_`|]/g, '').trim();
+    if (p.length < 12) continue;
+    const n = Liens.motsUtiles(p).filter((m) => cles.has(m)).length;
+    if (n > score) {
+      score = n;
+      meilleure = p;
+    }
+  }
+  return meilleure.length > 170 ? meilleure.slice(0, 167).replace(/\s+\S*$/, '') + '…' : meilleure;
 }
 
 /** Recherche dans le texte des notes, un peu après la frappe ; les titres s'affichent tout de suite. */
@@ -2159,11 +2194,11 @@ function dessinerOuverture() {
     if (e.type === 'nouvelle') titre.textContent = `Créer la note « ${e.titre} »`;
     else if (e.type === 'chercher') titre.textContent = `Chercher « ${e.titre} » dans toutes les notes`;
     else if (e.type === 'commande') titre.textContent = e.libelle;
-    else texteSurligne(titre, e.titre || 'Sans titre', termes);
+    else texteSurligne(titre, e.titre || 'Sans titre', e.termes || termes);
     corps.append(titre);
     if (e.type === 'texte' && e.extrait) {
       const extrait = creer('span', 'ouvrir-extrait');
-      texteSurligne(extrait, e.extrait, termes);
+      texteSurligne(extrait, e.extrait, e.termes || termes);
       corps.append(extrait);
     }
     li.append(corps);

@@ -224,7 +224,7 @@ svg.ic {
 .btn-mini svg.ic { width: 15px; height: 15px; }
 
 /* La dictée en cours : la seule touche de dégradé, avec la note du jour. */
-.btn-dicter[aria-pressed="true"] { background: var(--vivant); color: #fff; border-radius: 50%; animation: dictee-halo 1.6s ease-in-out infinite; }
+.btn-dicter[aria-pressed="true"] { background: var(--accent); color: var(--sur-accent); border-radius: 50%; animation: dictee-halo 1.6s ease-in-out infinite; }
 @keyframes dictee-halo { 50% { box-shadow: 0 0 0 6px rgba(115, 87, 227, 0.18); } }
 
 /* ---------- Volet des carnets ---------- */
@@ -500,25 +500,24 @@ mark, .surlignage { padding: 0 1px; border-radius: 2px; background: var(--surlig
   display: grid;
   place-items: center;
   flex: none;
-  width: 72px;
-  height: 72px;
+  width: 56px;
+  height: 56px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--vivant);
-  color: #fff;
+  background: var(--accent);
+  color: var(--sur-accent);
   cursor: pointer;
-  box-shadow: 0 10px 28px -12px rgba(91, 63, 214, 0.65);
   animation: micro-souffle 4.8s ease-in-out infinite;
   transition: transform var(--duree) ease;
   -webkit-tap-highlight-color: transparent;
 }
-.accueil-micro .ic { width: 30px; height: 30px; stroke-width: 1.7; }
-.accueil-micro:hover { transform: scale(1.04); }
+.accueil-micro .ic { width: 23px; height: 23px; stroke-width: 1.7; }
+.accueil-micro:hover { background: var(--accent-fonce); }
 .accueil-micro:active { transform: scale(0.95); }
 .accueil-micro:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
 @keyframes micro-souffle {
-  50% { box-shadow: 0 0 0 11px rgba(115, 87, 227, 0.09), 0 10px 28px -12px rgba(91, 63, 214, 0.65); }
+  50% { box-shadow: 0 0 0 8px var(--accent-clair); }
 }
 .accueil-micro-texte {
   margin: 0;
@@ -857,7 +856,7 @@ mark, .surlignage { padding: 0 1px; border-radius: 2px; background: var(--surlig
   border-radius: 999px;
   font-size: 0.86rem;
 }
-.dictee-point { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--vivant); animation: dictee-pulsation 1.2s ease-in-out infinite; }
+.dictee-point { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--accent); animation: dictee-pulsation 1.2s ease-in-out infinite; }
 .dictee-texte { flex: 1; min-width: 0; overflow: hidden; font-style: italic; color: var(--texte-doux); text-overflow: ellipsis; white-space: nowrap; }
 .dictee .btn { padding: 4px 12px; border-radius: 999px; }
 @keyframes dictee-pulsation { 50% { opacity: 0.35; } }

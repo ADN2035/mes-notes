@@ -51,6 +51,7 @@ const el = {
   page: document.getElementById('page'),
   salutation: document.getElementById('salutation'),
   accueilEcrire: document.getElementById('accueil-ecrire'),
+  accueilMicro: document.getElementById('accueil-micro'),
   btnJourAccueil: document.getElementById('btn-jour-accueil'),
   btnRecentes: document.getElementById('btn-recentes'),
   accueilRecentes: document.getElementById('accueil-recentes'),
@@ -2504,6 +2505,26 @@ el.btnDicter.addEventListener('click', async () => {
   Editeur.dicter();
 });
 
+/* --- La voix d'abord : le grand micro de l'accueil crée une note et on parle --- */
+async function dicterNouvelleNote() {
+  const maintenant = new Date();
+  const jour = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(maintenant);
+  const heure = `${maintenant.getHours()}h${String(maintenant.getMinutes()).padStart(2, '0')}`;
+  const note = await creerNote({ titre: `Note vocale, ${jour} à ${heure}`, neutre: true, sansFocus: true });
+  if (!note) return;
+  Editeur.focus();
+  if (Editeur.dicteePossible()) {
+    Editeur.dicter();
+    return;
+  }
+  // Ailleurs que dans Safari, c'est la dictée du clavier (ou du système) qui écrit : la page ne peut pas l'allumer elle-même.
+  const toucher = window.matchMedia('(pointer: coarse)').matches;
+  afficherAlerte(toucher
+    ? 'Touchez le micro de votre clavier et parlez : le texte s\u2019écrit dans la note.'
+    : 'Lancez la dictée du système (deux fois Fn sur Mac, Windows + H sur Windows) et parlez.', 'info');
+}
+el.accueilMicro.addEventListener('click', dicterNouvelleNote);
+
 /* --- Premier écran : la salutation, et une page blanche où une note naît --- */
 function salutation() {
   const heure = new Date().getHours();
@@ -2569,7 +2590,7 @@ function afficherInvite() {
   const titre = invite && notes.find((n) => n.id === invite.id)?.titre;
   if (invite && titre === undefined) invite = null; // note supprimée depuis
   el.accueilInvite.textContent = invite ? invite.texte : '';
-  el.accueilEcrire.placeholder = invite ? '' : 'Écrire…';
+  el.accueilEcrire.placeholder = invite ? '' : 'ou écrire…';
   el.accueilSource.textContent = invite ? '— ' + (titre || 'Sans titre') : '';
   if (invite) el.accueilSource.title = 'Ouvrir la note d\u2019où vient cette question';
   majInvite();

@@ -162,10 +162,15 @@
         <!-- Premier écran : une salutation et une page blanche -->
         <section id="accueil" class="accueil" aria-labelledby="salutation">
           <h1 id="salutation" class="salutation">Bonjour.</h1>
+          <!-- La voix d'abord : un toucher, on parle, la note s'écrit -->
+          <div class="accueil-voix">
+            <button id="accueil-micro" class="accueil-micro" type="button" aria-describedby="accueil-micro-texte"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg><span class="lecteur-seul">Dicter une nouvelle note</span></button>
+            <p id="accueil-micro-texte" class="accueil-micro-texte">Parlez, j'écris.</p>
+          </div>
           <div class="accueil-page">
             <!-- Une question écrite un jour dans une note, rendue comme invite -->
             <p id="accueil-invite" class="accueil-invite" aria-hidden="true" hidden></p>
-            <textarea id="accueil-ecrire" class="accueil-ecrire" rows="1" placeholder="Écrire…" aria-label="Commencer une nouvelle note : la première ligne devient son titre" spellcheck="true"></textarea>
+            <textarea id="accueil-ecrire" class="accueil-ecrire" rows="1" placeholder="ou écrire…" aria-label="Commencer une nouvelle note : la première ligne devient son titre" spellcheck="true"></textarea>
           </div>
           <button id="accueil-source" class="accueil-source" type="button" hidden></button>
           <div class="accueil-pied">

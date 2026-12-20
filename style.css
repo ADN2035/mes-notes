@@ -493,6 +493,40 @@ mark, .surlignage { padding: 0 1px; border-radius: 2px; background: var(--surlig
   outline: none;
 }
 .accueil-ecrire::placeholder { color: var(--pale); }
+
+/* La voix d'abord : un rond qui respire, à peine */
+.accueil-voix { display: flex; align-items: center; gap: 20px; margin: -6px 0 34px; }
+.accueil-micro {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vivant);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 10px 28px -12px rgba(91, 63, 214, 0.65);
+  animation: micro-souffle 4.8s ease-in-out infinite;
+  transition: transform var(--duree) ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.accueil-micro .ic { width: 30px; height: 30px; stroke-width: 1.7; }
+.accueil-micro:hover { transform: scale(1.04); }
+.accueil-micro:active { transform: scale(0.95); }
+.accueil-micro:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+@keyframes micro-souffle {
+  50% { box-shadow: 0 0 0 11px rgba(115, 87, 227, 0.09), 0 10px 28px -12px rgba(91, 63, 214, 0.65); }
+}
+.accueil-micro-texte {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-style: italic;
+  color: var(--texte-doux);
+}
 .accueil-pied { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 52px; }
 .lien-discret {
   display: inline-flex;
@@ -1289,7 +1323,7 @@ body.graphe-ouvert { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pensee-signe g, .trace.visible, .note.se-replie .note-feuille, .accueil-invite { animation: none; }
+  .pensee-signe g, .trace.visible, .note.se-replie .note-feuille, .accueil-invite, .accueil-micro { animation: none; }
   .trace.visible { opacity: 1; }
 }
 

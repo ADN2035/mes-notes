@@ -717,6 +717,8 @@ const Editeur = (() => {
       return;
     }
     zone.focus();
+    const selection = document.getSelection();
+    if (!selection.rangeCount || !zone.contains(selection.getRangeAt(0).startContainer)) placerCurseurALaFin();
     let element;
     if (piece.image) {
       element = document.createElement('img');
@@ -727,7 +729,10 @@ const Editeur = (() => {
       element.href = 'notes/' + piece.chemin;
       element.textContent = piece.nom;
     }
+    // Chaque pièce jointe sur sa propre ligne, et le curseur sur la ligne suivante.
+    if (texteAvantCurseur().trim()) document.execCommand('insertParagraph');
     insererHtml(element);
+    document.execCommand('insertParagraph');
     changer();
   }
 
@@ -1446,13 +1451,16 @@ const Editeur = (() => {
     if (bandeauDictee) bandeauDictee.hidden = true;
   }
 
+  function joindre() { if (!lectureSeule && !modeSource) champFichier.click(); }
+  async function joindreFichiers(fichiers) { for (const f of fichiers) await insererFichier(f); }
+
   function dicter() { commande('dicter'); }
   function dicteePossible() { const e = etatDictee(); return e === 'ok' || e === 'whisper'; }
   function dicteeIntegree() { return etatDictee() === 'whisper'; }
 
   return {
     initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus,
-    arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible, dicteeIntegree, modeleVoix, choisirModeleVoix,
+    arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible, joindre, joindreFichiers, dicteeIntegree, modeleVoix, choisirModeleVoix,
     lotEncre, secherEncre, encrePossible, positionCurseur, plageA, texteCourant,
   };
 })();

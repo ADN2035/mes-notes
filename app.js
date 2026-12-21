@@ -2050,6 +2050,9 @@ function commandesPalette() {
     { cle: 'jour', libelle: 'Note du jour', icone: 'i-soleil', raccourci: '⌘⇧J', mots: 'journal aujourd hui date' },
     { cle: 'revue', libelle: 'Revue de la semaine', icone: 'i-soleil', mots: 'recapitulatif resume bilan semaine dernieres notes' },
     { cle: 'modele', libelle: 'Nouvelle note depuis un modèle…', icone: 'i-plume' },
+    Editeur.dicteeIntegree() && (Editeur.modeleVoix() === 'precis'
+      ? { cle: 'voix-rapide', libelle: 'Dictée : modèle rapide (77 Mo)', icone: 'i-micro', mots: 'voix whisper vitesse leger' }
+      : { cle: 'voix-precis', libelle: 'Dictée : modèle précis (249 Mo, plus lent)', icone: 'i-micro', mots: 'voix whisper qualite precision' }),
     { cle: 'graphe', libelle: 'Graphe des idées', icone: 'i-graphe', mots: 'carte liens connexions reseau' },
     n && { cle: 'graphe-local', libelle: 'Graphe de cette note', icone: 'i-graphe' },
     { cle: 'carnets', libelle: volets.carnets ? 'Ranger les carnets' : 'Afficher les carnets', icone: 'i-carnets', raccourci: '⌘1' },
@@ -2252,6 +2255,15 @@ function executerCommande(cle) {
     case 'nouvelle': return creerNote();
     case 'jour': return noteDuJour();
     case 'revue': return ouvrirRevue();
+    case 'voix-precis':
+    case 'voix-rapide': {
+      const modele = cle === 'voix-precis' ? 'precis' : 'rapide';
+      Editeur.choisirModeleVoix(modele);
+      afficherAlerte(modele === 'precis'
+        ? 'La dictée utilisera le modèle précis : plus juste, plus lent. Il se télécharge (249 Mo) à la prochaine dictée.'
+        : 'La dictée utilisera le modèle rapide.', 'info');
+      return;
+    }
     case 'modele': return choisirModele();
     case 'graphe': return ouvrirGraphe();
     case 'graphe-local': return noteActive && ouvrirGraphe(noteActive.id);
@@ -2475,6 +2487,15 @@ Editeur.initialiser(
     prefixe: () => (el.carnet.value ? '../' : ''),
     televerser,
     alerte: afficherAlerte,
+    accordModele: (taille) => new Promise((resoudre) => {
+      let repondu = false;
+      const repondre = (oui) => { if (!repondu) { repondu = true; resoudre(oui); } };
+      afficherProposition(`La dictée télécharge son modèle (${taille}), une seule fois. Votre voix restera sur cet appareil.`, [
+        { libelle: 'Télécharger', faire: () => repondre(true) },
+        { libelle: 'Plus tard', faire: () => repondre(false) },
+      ], 20000);
+      setTimeout(() => repondre(false), 20500);
+    }),
     demanderLien: () => saisir({ titre: 'Insérer un lien', libelle: 'Adresse du lien', valeur: 'https://', bouton: 'Insérer' }),
     titres: titresPourLien,
     ouvrirLien,

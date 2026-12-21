@@ -88,7 +88,7 @@ const Editeur = (() => {
   /* ---------- Contenu ---------- */
 
   function charger(markdown, { termes = [], lecture = false } = {}) {
-    arreterDictee();
+    arreterDictee({ abandonner: true });
     lectureSeule = lecture;
     modeSource = false;
     fermerCompletion();
@@ -129,7 +129,7 @@ const Editeur = (() => {
   function enModeSource() { return modeSource; }
 
   function basculerSource() {
-    arreterDictee();
+    arreterDictee({ abandonner: true });
     if (!modeSource) {
       source.value = contenu();
       zone.hidden = true;
@@ -1015,10 +1015,12 @@ const Editeur = (() => {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
 
+  /** 'ok' : la dictée de Safari (Apple) ; 'whisper' : la dictée intégrée ; sinon 'refusee' ou 'absente'. */
   function etatDictee() {
-    if (!constructeurReconnaissance()) return 'absente';
-    if (/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Electron|Android/.test(navigator.userAgent)) return 'refusee';
-    return 'ok';
+    const autreNavigateur = /Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Electron|Android/.test(navigator.userAgent);
+    if (constructeurReconnaissance() && !autreNavigateur) return 'ok';
+    if (whisperPossible()) return 'whisper';
+    return constructeurReconnaissance() ? 'refusee' : 'absente';
   }
 
   function basculerDictee() {
@@ -1029,6 +1031,7 @@ const Editeur = (() => {
   function demarrerDictee() {
     if (lectureSeule || modeSource) return;
     const etat = etatDictee();
+    if (etat === 'whisper') { demarrerWhisper(); return; }
     if (etat !== 'ok') {
       options.alerte?.(etat === 'refusee'
         ? "La dictée ne marche que dans Safari : ce navigateur enverrait votre voix aux serveurs de Google. Ouvrez http://localhost:8765 dans Safari."
@@ -1061,7 +1064,8 @@ const Editeur = (() => {
     }
   }
 
-  function arreterDictee() {
+  function arreterDictee({ abandonner = false } = {}) {
+    if (voix || vidange) arreterWhisper(abandonner);
     if (!dicteeActive && !reconnaissance) return;
     dicteeActive = false;
     const r = reconnaissance;
@@ -1070,10 +1074,14 @@ const Editeur = (() => {
       r.onend = null;
       try { r.stop(); } catch { /* déjà arrêtée */ }
     }
-    if (bandeauDictee) bandeauDictee.hidden = true;
-    afficherCrayon('');
+    // Avec Whisper, les dernières phrases peuvent encore être en train de s'écrire.
+    if (vidange) majCrayon();
+    else {
+      if (bandeauDictee) bandeauDictee.hidden = true;
+      afficherCrayon('');
+    }
     btnDicter?.setAttribute('aria-pressed', 'false');
-    if (btnDicter) btnDicter.title = "Dicter : parlez, le texte s'écrit dans la note (Safari)";
+    if (btnDicter) btnDicter.title = "Dicter : parlez, le texte s'écrit dans la note";
   }
 
   function recevoirDictee(e) {
@@ -1151,7 +1159,7 @@ const Editeur = (() => {
   ];
 
   function insererDicte(transcription) {
-    if (!dicteeActive) return;
+    if (!dicteeActive && !vidange) return;
     zone.focus();
     const selection = document.getSelection();
     if (plageDictee && zone.contains(plageDictee.startContainer)) {
@@ -1195,12 +1203,256 @@ const Editeur = (() => {
     return plage.toString();
   }
 
+  /* ---------- Dictée intégrée : Whisper, sur l'appareil ----------
+   * Hors de Safari, la voix est enregistrée dans la page puis transcrite par
+   * Whisper dans un worker (voix.js), sans jamais quitter l'appareil. Le texte
+   * arrive phrase par phrase : on découpe à chaque pause de la voix.
+   */
+  const CLE_MODELE_VOIX = 'mes-notes-voix';
+  const CLE_MODELES_ACCEPTES = 'mes-notes-voix-acceptes';
+  const TAILLES_MODELES = { rapide: '77 Mo', precis: '249 Mo' };
+  const TAUX = 16000;
+  let voix = null;          // l'enregistrement en cours
+  let travailleur = null;   // le worker de Whisper
+  let modelePret = null;    // le modèle déjà chargé dans le worker
+  let enAttente = 0;        // phrases envoyées, pas encore revenues
+  let vidange = false;      // arrêt demandé : on attend les dernières phrases
+  let generationVoix = 0;   // change quand on abandonne : les réponses en retard sont ignorées
+  let numeroPhrase = 0;
+  let progressionModele = null;
+
+  function whisperPossible() {
+    return typeof Worker === 'function' && typeof WebAssembly === 'object'
+      && !!navigator.mediaDevices?.getUserMedia && !!(window.AudioContext || window.webkitAudioContext);
+  }
+
+  function modeleVoix() { return localStorage.getItem(CLE_MODELE_VOIX) === 'precis' ? 'precis' : 'rapide'; }
+
+  function choisirModeleVoix(modele) {
+    localStorage.setItem(CLE_MODELE_VOIX, modele === 'precis' ? 'precis' : 'rapide');
+  }
+
+  function modeleAccepte(modele) {
+    return (localStorage.getItem(CLE_MODELES_ACCEPTES) || '').split(',').includes(modele);
+  }
+
+  function accepterModele(modele) {
+    const liste = new Set((localStorage.getItem(CLE_MODELES_ACCEPTES) || '').split(',').filter(Boolean));
+    liste.add(modele);
+    localStorage.setItem(CLE_MODELES_ACCEPTES, [...liste].join(','));
+  }
+
+  function etatCrayon() {
+    if (progressionModele !== null) return `je prépare la dictée… ${Math.round(progressionModele * 100)} %`;
+    if (voix?.enParole) return 'j\u2019écoute…';
+    if (enAttente) return 'j\u2019écris…';
+    return voix ? 'j\u2019écoute…' : '';
+  }
+
+  function majCrayon() {
+    const t = etatCrayon();
+    afficherCrayon(t);
+    if (texteDictee) texteDictee.textContent = t || 'Dictée terminée.';
+  }
+
+  function obtenirTravailleur() {
+    if (travailleur) return travailleur;
+    travailleur = new Worker(new URL('voix.js', document.baseURI), { type: 'module' });
+    travailleur.onmessage = recevoirVoix;
+    travailleur.onerror = (e) => {
+      e.preventDefault?.();
+      echecVoix('La dictée intégrée n\u2019a pas pu démarrer dans ce navigateur.');
+    };
+    return travailleur;
+  }
+
+  function recevoirVoix(e) {
+    const m = e.data || {};
+    if (m.type === 'progression') {
+      progressionModele = m.fraction;
+      majCrayon();
+    } else if (m.type === 'pret') {
+      modelePret = m.modele;
+      progressionModele = null;
+      majCrayon();
+    } else if (m.type === 'texte') {
+      progressionModele = null;
+      if (m.generation !== generationVoix) return;
+      enAttente = Math.max(0, enAttente - 1);
+      if (m.texte) insererDicte(m.texte);
+      if (!enAttente && vidange) finirVidange();
+      else majCrayon();
+    } else if (m.type === 'erreur') {
+      echecVoix(/fetch|network|Failed to fetch|NetworkError/i.test(m.message)
+        ? 'Le modèle de dictée n\u2019a pas pu être téléchargé. Vérifiez la connexion, puis réessayez.'
+        : 'La dictée s\u2019est arrêtée : ' + m.message);
+    }
+  }
+
+  function echecVoix(message) {
+    generationVoix++;
+    enAttente = 0;
+    progressionModele = null;
+    arreterWhisper(true);
+    arreterDictee();
+    options.alerte?.(message);
+  }
+
+  async function demarrerWhisper() {
+    if (voix || vidange) arreterWhisper(true);
+    const modele = modeleVoix();
+    if (!modeleAccepte(modele)) {
+      const ok = await options.accordModele?.(TAILLES_MODELES[modele]);
+      if (!ok) return;
+      accepterModele(modele);
+    }
+    zone.focus();
+    memoriserCurseur();
+    if (!plageDictee) placerCurseurALaFin();
+    dicteeActive = true;
+    bandeauDictee.hidden = false;
+    btnDicter.setAttribute('aria-pressed', 'true');
+    btnDicter.title = 'Arrêter la dictée (Échap)';
+    const generation = ++generationVoix;
+    if (modelePret !== modele) obtenirTravailleur().postMessage({ type: 'charger', modele });
+    let flux;
+    try {
+      flux = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (erreur) {
+      arreterDictee();
+      options.alerte?.(erreur?.name === 'NotAllowedError'
+        ? 'Le navigateur n\u2019a pas accès au micro. Autorisez-le pour cette page, puis recommencez.'
+        : 'Aucun micro trouvé.');
+      return;
+    }
+    if (generation !== generationVoix || !dicteeActive) { flux.getTracks().forEach((t) => t.stop()); return; }
+    const Contexte = window.AudioContext || window.webkitAudioContext;
+    let contexte;
+    try { contexte = new Contexte({ sampleRate: TAUX }); } catch { contexte = new Contexte(); }
+    const source = contexte.createMediaStreamSource(flux);
+    const processeur = contexte.createScriptProcessor(2048, 1, 1);
+    voix = {
+      flux, contexte, source, processeur, modele, generation,
+      morceaux: [], avant: [], enParole: false, parole: 0, silence: 0, longueur: 0, bruit: 0.004,
+    };
+    processeur.onaudioprocess = (ev) => ecouter(ev.inputBuffer.getChannelData(0), contexte.sampleRate);
+    source.connect(processeur);
+    processeur.connect(contexte.destination);
+    majCrayon();
+  }
+
+  /** Découpe la voix en phrases : une phrase se termine après 0,7 s de silence (ou 25 s de parole). */
+  function ecouter(entree, taux) {
+    const v = voix;
+    if (!v) return;
+    const bloc = taux === TAUX ? Float32Array.from(entree) : reechantillonner(entree, taux);
+    const duree = bloc.length / TAUX;
+    let somme = 0;
+    for (let i = 0; i < bloc.length; i++) somme += bloc[i] * bloc[i];
+    const niveau = Math.sqrt(somme / bloc.length);
+    const parle = niveau > Math.max(0.012, v.bruit * 3);
+    if (!v.enParole && !parle) v.bruit = v.bruit * 0.95 + niveau * 0.05;
+    if (parle) {
+      if (!v.enParole) {
+        v.enParole = true;
+        v.morceaux.push(...v.avant);
+        v.longueur += v.avant.reduce((n, b) => n + b.length, 0) / TAUX;
+        v.avant = [];
+        majCrayon();
+      }
+      v.parole += duree;
+      v.silence = 0;
+    } else if (v.enParole) {
+      v.silence += duree;
+    }
+    if (v.enParole) {
+      v.morceaux.push(bloc);
+      v.longueur += duree;
+      if (v.silence >= 0.7 || v.longueur >= 25) envoyerPhrase();
+    } else {
+      v.avant.push(bloc);
+      if (v.avant.length > 3) v.avant.shift();
+    }
+  }
+
+  function reechantillonner(entree, taux) {
+    const longueur = Math.round(entree.length * TAUX / taux);
+    const sortie = new Float32Array(longueur);
+    const pas = taux / TAUX;
+    for (let i = 0; i < longueur; i++) {
+      const x = i * pas;
+      const a = Math.floor(x);
+      const b = Math.min(a + 1, entree.length - 1);
+      sortie[i] = entree[a] + (entree[b] - entree[a]) * (x - a);
+    }
+    return sortie;
+  }
+
+  function envoyerPhrase() {
+    const v = voix;
+    if (!v) return;
+    const assez = v.parole >= 0.35;
+    const audio = assez ? concatener(v.morceaux) : null;
+    v.morceaux = [];
+    v.enParole = false;
+    v.parole = 0;
+    v.silence = 0;
+    v.longueur = 0;
+    if (audio) {
+      enAttente++;
+      obtenirTravailleur().postMessage({
+        type: 'transcrire', id: ++numeroPhrase, generation: v.generation, audio, modele: v.modele, langue: 'french',
+      }, [audio.buffer]);
+    }
+    majCrayon();
+  }
+
+  function concatener(morceaux) {
+    const total = morceaux.reduce((n, b) => n + b.length, 0);
+    const audio = new Float32Array(total);
+    let position = 0;
+    for (const b of morceaux) { audio.set(b, position); position += b.length; }
+    return audio;
+  }
+
+  /** Arrête le micro ; les phrases déjà dites s'écrivent encore, sauf si on abandonne. */
+  function arreterWhisper(abandonner) {
+    const v = voix;
+    if (v) {
+      if (!abandonner && v.enParole) envoyerPhrase();
+      v.processeur.onaudioprocess = null;
+      try { v.source.disconnect(); v.processeur.disconnect(); } catch { /* déjà débranché */ }
+      v.flux.getTracks().forEach((t) => t.stop());
+      v.contexte.close().catch(() => {});
+      voix = null;
+    }
+    if (abandonner) {
+      generationVoix++;
+      enAttente = 0;
+      vidange = false;
+    } else {
+      vidange = enAttente > 0;
+    }
+    if (vidange) {
+      majCrayon();
+    } else {
+      afficherCrayon('');
+    }
+  }
+
+  function finirVidange() {
+    vidange = false;
+    afficherCrayon('');
+    if (bandeauDictee) bandeauDictee.hidden = true;
+  }
+
   function dicter() { commande('dicter'); }
-  function dicteePossible() { return etatDictee() === 'ok'; }
+  function dicteePossible() { const e = etatDictee(); return e === 'ok' || e === 'whisper'; }
+  function dicteeIntegree() { return etatDictee() === 'whisper'; }
 
   return {
     initialiser, charger, contenu, estSale, marquerPropre, basculerSource, enModeSource, focus,
-    arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible,
+    arreterDictee, remplirIntegrees, remplacerContenu, dicter, dicteePossible, dicteeIntegree, modeleVoix, choisirModeleVoix,
     lotEncre, secherEncre, encrePossible, positionCurseur, plageA, texteCourant,
   };
 })();

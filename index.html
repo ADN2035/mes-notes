@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mes Notes</title>
   <!-- Seuls nos fichiers et l'API GitHub : aucun script ni échange avec un autre site. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com https://huggingface.co https://*.hf.co; img-src 'self' https: data: blob:; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <link rel="stylesheet" href="style.css">
   <link rel="icon" type="image/png" href="icone.png">
   <link rel="apple-touch-icon" href="icone.png">
@@ -147,7 +147,7 @@
           <span id="statut" class="statut" role="status" aria-live="polite"></span>
           <button id="btn-info" class="btn-icone" type="button" aria-expanded="false" aria-controls="panneau-info" title="Carnet, tags et dates de la note" aria-label="Informations sur la note" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></button>
           <button id="btn-theme" class="btn-icone" type="button" title="Thème : automatique" aria-label="Thème : automatique"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
-          <button id="btn-dicter" class="btn-icone btn-dicter" type="button" title="Dicter : parlez, le texte s'écrit dans la note (Safari)" aria-label="Dicter" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg></button>
+          <button id="btn-dicter" class="btn-icone btn-dicter" type="button" title="Dicter : parlez, le texte s'écrit dans la note" aria-label="Dicter" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg></button>
         </div>
       </header>
 

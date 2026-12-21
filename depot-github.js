@@ -38,6 +38,7 @@ const DepotGithub = (() => {
   const FICHIER_CARNET_VIDE = '.gitkeep';
   const CLES_PRINCIPALES = ['id', 'titre', 'carnet', 'tags', 'cree', 'modifie'];
   const LONGUEUR_EXTRAIT = 160;
+  const STADES = ['graine', 'pousse', 'projet']; // l'idée qui mûrit (clé « stade » de l'en-tête)
   const MAX_RESULTATS = 1000;
   const DELAI_ENVOI = 3000;
   const TAILLE_MAX_PIECE_JOINTE = 50 * 1024 * 1024;
@@ -578,6 +579,7 @@ const DepotGithub = (() => {
       cree: meta.cree,
       modifie: meta.modifie,
       epingle: meta.epingle === 'oui',
+      stade: STADES.includes(meta.stade) ? meta.stade : '',
       url: meta.url || '',
       source: meta.source || '',
       extrait,
@@ -658,6 +660,7 @@ const DepotGithub = (() => {
       cree: donnees.cree || maintenant,
       modifie: donnees.modifie || maintenant,
     };
+    if (STADES.includes(donnees.stade)) meta.stade = donnees.stade;
     return enregistrer(meta, donnees.contenu || '');
   }
 
@@ -670,6 +673,9 @@ const DepotGithub = (() => {
     if ('tags' in donnees) meta.tags = nettoyerTags(donnees.tags);
     if ('epingle' in donnees) {
       if (donnees.epingle) meta.epingle = 'oui'; else delete meta.epingle;
+    }
+    if ('stade' in donnees) {
+      if (STADES.includes(donnees.stade)) meta.stade = donnees.stade; else delete meta.stade;
     }
     const contenu = 'contenu' in donnees ? donnees.contenu : note.contenu;
     if (['titre', 'contenu', 'tags'].some((k) => k in donnees)) meta.modifie = maintenantIso();
@@ -900,6 +906,48 @@ const DepotGithub = (() => {
     return piecesLues.get(nom);
   }
 
+  /* ---------- Versions précédentes d'une note (historique des commits) ---------- */
+
+  // Comme serveur.py : sans `version`, la liste des versions différentes de l'actuelle (30 au plus) ;
+  // avec, cette version complète. En ligne, seul le chemin actuel est suivi (pas les renommages).
+  async function versions(id, version) {
+    const note = notes.get(id);
+    if (!note) return null;
+    const chemin = note.chemin.split('/').map(encodeURIComponent).join('/');
+    let commits;
+    try {
+      commits = await github('GET', `/commits?path=${encodeURIComponent(note.chemin)}&sha=${CONFIG.branche}&per_page=40`);
+    } catch {
+      return version ? null : []; // hors ligne, ou dépôt sans historique
+    }
+    if (!Array.isArray(commits)) return version ? null : [];
+    const lire = async (sha) => {
+      const brut = await github('GET', `/contents/${chemin}?ref=${sha}`, null, 'application/vnd.github.raw');
+      const [meta, contenu] = analyser(await brut.text());
+      return { meta, contenu };
+    };
+    if (version) {
+      if (!/^[0-9a-f]{40}$/.test(version)) return null;
+      const commit = commits.find((c) => c.sha === version);
+      if (!commit) return null;
+      const { meta, contenu } = await lire(version);
+      return { version, date: commit.commit?.author?.date || '', titre: meta.titre || '', contenu };
+    }
+    const resultat = [];
+    let precedente = `${note.meta.titre}\u0000${note.contenu.trim()}`;
+    for (const c of commits.slice(0, 30)) {
+      let lu;
+      try { lu = await lire(c.sha); } catch { continue; }
+      const cle = `${lu.meta.titre || ''}\u0000${lu.contenu.trim()}`;
+      if (cle === precedente) continue;
+      precedente = cle;
+      const premiere = lu.contenu.split('\n').map(texteSimple).find((l) => /[\p{L}\p{N}_]/u.test(l)) || '';
+      resultat.push({ version: c.sha, date: c.commit?.author?.date || '', titre: lu.meta.titre || '',
+        extrait: Array.from(premiere).slice(0, LONGUEUR_EXTRAIT).join(''), taille: lu.contenu.length });
+    }
+    return resultat;
+  }
+
   /* ---------- Routes /api/… (mêmes réponses que serveur.py) ---------- */
 
   async function api(methode, chemin, corps) {
@@ -917,6 +965,10 @@ const DepotGithub = (() => {
     }
     if (route === 'contenus' && methode === 'GET' && cible === undefined) {
       return Object.fromEntries([...notes.values()].map((n) => [n.meta.id, n.contenu]));
+    }
+    if (route === 'notes' && action === 'versions' && methode === 'GET' && cible) {
+      const resultat = await versions(cible, url.searchParams.get('v'));
+      return resultat ?? erreur(404, 'Version introuvable.');
     }
     if (route === 'notes' && action === undefined) {
       if (methode === 'GET' && cible === undefined) return liste();

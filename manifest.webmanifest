@@ -3,8 +3,24 @@
   "short_name": "Mes Notes",
   "lang": "fr",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4f46e5",
-  "icons": [{ "src": "icone.png", "sizes": "512x512", "type": "image/png" }]
+  "icons": [{ "src": "icone.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }],
+  "shortcuts": [
+    { "name": "Nouvelle note vocale", "short_name": "Dicter", "url": "./?dicter", "icons": [{ "src": "icone.png", "sizes": "512x512" }] },
+    { "name": "Note du jour", "short_name": "Aujourd'hui", "url": "./?jour", "icons": [{ "src": "icone.png", "sizes": "512x512" }] }
+  ],
+  "share_target": {
+    "action": "./?partage",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "titre",
+      "text": "texte",
+      "url": "lien",
+      "files": [{ "name": "fichiers", "accept": ["image/*", "application/pdf", "audio/*", "video/*", "text/*", "*/*"] }]
+    }
+  }
 }

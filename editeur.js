@@ -1055,6 +1055,7 @@ const Editeur = (() => {
     reconnaissance.onerror = erreurDictee;
     reconnaissance.onend = finDictee;
     dicteeActive = true;
+    garderEcranAllume(true);
     resultatsInseres = 0;
     texteDictee.textContent = 'Je vous écoute…';
     bandeauDictee.hidden = false;
@@ -1073,6 +1074,7 @@ const Editeur = (() => {
     if (voix || vidange) arreterWhisper(abandonner);
     if (!dicteeActive && !reconnaissance) return;
     dicteeActive = false;
+    garderEcranAllume(false);
     const r = reconnaissance;
     reconnaissance = null;
     if (r) {
@@ -1165,6 +1167,7 @@ const Editeur = (() => {
 
   function insererDicte(transcription) {
     if (!dicteeActive && !vidange) return;
+    transcription = options.corrigerDictee?.(transcription) ?? transcription;
     zone.focus();
     const selection = document.getSelection();
     if (plageDictee && zone.contains(plageDictee.startContainer)) {
@@ -1190,7 +1193,29 @@ const Editeur = (() => {
       document.execCommand('insertText', false, texte);
     });
     memoriserCurseur();
+    // Mode marche : une petite vibration à chaque phrase écrite, pour dicter sans regarder l'écran.
+    if (matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(14);
+    options.surDictee?.();
   }
+
+  /* Mode marche : l'écran reste allumé tant que la dictée écoute. */
+  let verrouEcran = null;
+  async function garderEcranAllume(oui) {
+    if (!oui) {
+      const v = verrouEcran;
+      verrouEcran = null;
+      v?.release?.().catch(() => {});
+      return;
+    }
+    if (verrouEcran || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    try {
+      verrouEcran = await navigator.wakeLock.request('screen');
+      verrouEcran.addEventListener('release', () => { verrouEcran = null; });
+    } catch { /* refusé (batterie faible…) : tant pis */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && dicteeActive) garderEcranAllume(true);
+  });
 
   /** Texte du paragraphe courant avant le curseur. */
   function texteAvantCurseur() {
@@ -1315,6 +1340,7 @@ const Editeur = (() => {
     memoriserCurseur();
     if (!plageDictee) placerCurseurALaFin();
     dicteeActive = true;
+    garderEcranAllume(true);
     bandeauDictee.hidden = false;
     btnDicter.setAttribute('aria-pressed', 'true');
     btnDicter.title = 'Arrêter la dictée (Échap)';
@@ -1343,6 +1369,12 @@ const Editeur = (() => {
     processeur.onaudioprocess = (ev) => ecouter(ev.inputBuffer.getChannelData(0), contexte.sampleRate);
     source.connect(processeur);
     processeur.connect(contexte.destination);
+    if (contexte.state === 'suspended') {
+      contexte.resume().catch(() => {});
+      setTimeout(() => {
+        if (voix?.contexte === contexte && contexte.state === 'suspended') options.demanderGeste?.(() => contexte.resume());
+      }, 400);
+    }
     majCrayon();
   }
 

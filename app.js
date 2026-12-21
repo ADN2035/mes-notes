@@ -594,6 +594,7 @@ function pileDuCarnet(nom) {
 }
 
 function afficherNavigation() {
+  Atelier.majNavigation();
   el.compteToutes.textContent = notes.length;
   el.compteRaccourcis.textContent = notes.filter((n) => n.epingle).length;
   el.compteCorbeille.textContent = corbeille.length;
@@ -752,6 +753,7 @@ function titreDeVue() {
     case 'pile': return vue.valeur;
     case 'tag': return '# ' + vue.valeur;
     case 'corbeille': return 'Corbeille';
+    case 'stade': return Atelier.nomStade(vue.valeur);
     default: return 'Toutes les notes';
   }
 }
@@ -770,6 +772,7 @@ function notesAffichees() {
   } else {
     liste = recherche.resultats || notes;
     if (vue.type === 'raccourcis') liste = liste.filter((n) => n.epingle);
+    if (vue.type === 'stade') liste = liste.filter((n) => n.stade === vue.valeur);
     if (vue.type === 'carnet') liste = liste.filter((n) => (n.carnet || '') === vue.valeur);
     if (vue.type === 'pile') {
       const carnets = new Set((piles.find((p) => p.nom === vue.valeur)?.carnets || []).map((c) => c.toLowerCase()));
@@ -933,6 +936,7 @@ function afficherNote() {
   afficherFil();
   viderMurmure();
   afficherPanneauLiens();
+  Atelier.majNote();
   if (!corbeilleOuverte) chargerContenus().catch(() => {});
 }
 
@@ -1095,6 +1099,7 @@ function marquerActive() {
 }
 
 function fermerNote() {
+  Atelier.quitterNote();
   Editeur.arreterDictee();
   memoriserPosition();
   const depuis = noteActive?.id;
@@ -1194,6 +1199,7 @@ async function creerNote(imposees = {}) {
   if (imposees.contenu !== undefined) donnees.contenu = imposees.contenu;
   if (imposees.carnet !== undefined) donnees.carnet = imposees.carnet;
   if (imposees.tags) donnees.tags = [...new Set([...donnees.tags, ...imposees.tags])];
+  if (imposees.neutre) donnees.stade = 'graine'; // une idée qui vient de naître
   if (vue.type === 'corbeille') vue = { type: 'toutes', valeur: null };
   try {
     const note = await api('POST', '/api/notes', donnees);
@@ -1608,6 +1614,7 @@ function chargerContenus(forcer = false) {
       contenus = await api('GET', '/api/contenus');
       contenusCharges = Date.now();
       reconstruireLiens(true);
+      Atelier.majNavigation();
       return contenus;
     } finally {
       fin();
@@ -2073,6 +2080,7 @@ function commandesPalette() {
     { cle: 'theme', libelle: `Thème : passer en ${NOMS_THEMES[suivant]}`, icone: 'i-theme', mots: 'theme clair sombre nuit jour apparence couleurs' },
     { cle: 'accueil', libelle: "Page d'accueil", icone: 'i-plume' },
     { cle: 'corbeille', libelle: 'Corbeille', icone: 'i-corbeille', mots: 'supprimees restaurer' },
+    ...Atelier.commandes(n),
   ].filter(Boolean).map((c) => ({ type: 'commande', groupe: 'Commandes', ...c }));
 }
 
@@ -2286,7 +2294,7 @@ function executerCommande(cle) {
     case 'theme': return changerTheme();
     case 'accueil': return allerAccueil();
     case 'supprimer': return supprimerNoteActive();
-    default: return null;
+    default: return Atelier.executer(cle) ?? null;
   }
 }
 
@@ -2334,6 +2342,7 @@ async function ouvrirGraphe(centre = null) {
 }
 
 async function ouvrirGrapheSansAttente(centre) {
+  Atelier.fermerTaches();
   fermerVolets();
   basculerInfo(false);
   await enregistrerMaintenant();
@@ -2496,6 +2505,11 @@ Editeur.initialiser(
     prefixe: () => (el.carnet.value ? '../' : ''),
     televerser,
     alerte: afficherAlerte,
+    corrigerDictee: (texte) => Atelier.corrigerDictee(texte),
+    surDictee: () => Atelier.nommerNoteVocale(),
+    demanderGeste: (reprendre) => afficherProposition('Touchez « Parler » pour lancer la dictée.', [
+      { libelle: 'Parler', faire: reprendre },
+    ], 30000),
     accordModele: (taille) => new Promise((resoudre) => {
       let repondu = false;
       const repondre = (oui) => { if (!repondu) { repondu = true; resoudre(oui); } };
@@ -2657,6 +2671,8 @@ function afficherAccueil() {
   el.salutation.textContent = salutation();
   if (!el.accueilRecentes.hidden) remplirRecentes();
   afficherInvite();
+  Atelier.afficherAccueilGraines();
+  Atelier.fermerTaches();
   if (!invite && notes.length && !contenus) chargerContenus().then(afficherInvite).catch(() => {});
   ajusterTitre();
 }
@@ -2714,7 +2730,8 @@ async function proposerSuite(id) {
     if (carnet === Liens.cle(CARNET_MODELES) || carnet === Liens.cle(CARNET_JOURNAL) || notePrivee(n)) exclure.add(n.id);
   }
   const [cible] = Liens.proches(sens, { exclure, max: 1, seuil: 0.22 });
-  if (!cible || notesNouvelles.get(id) !== false) return;
+  if (!cible) return Atelier.proposerDecoupage(id);
+  if (notesNouvelles.get(id) !== false) return;
   notesNouvelles.set(id, true); // une seule proposition par note
   afficherProposition(`Ça ressemble à la suite de « ${cible.titre || 'Sans titre'} ». L'ajouter à la fin ?`, [
     { libelle: 'Ajouter', faire: () => ajouterALaSuite(id, cible.id) },
@@ -3353,6 +3370,7 @@ document.addEventListener('keydown', (e) => {
       basculerInfo(false);
       el.btnInfo.focus();
     } else if (!el.vueGraphe.hidden) fermerGraphe();
+    else if (Atelier.fermerTaches()) return;
     else if (voletsOuverts()) fermerVolets();
     return;
   }
@@ -3586,6 +3604,8 @@ if (!petitEcran.matches) el.accueilEcrire.focus();
     afficherNavigation();
     afficherListe();
     afficherAccueil();
+    Atelier.initialiser();
+    await Atelier.traiterLancement();
     setTimeout(() => verifierRevue().catch(() => {}), 3000);
     if (reprises) afficherAlerte(`${reprises} note${reprises > 1 ? 's' : ''} de l'ancienne version ${reprises > 1 ? 'ont' : 'a'} été transférée${reprises > 1 ? 's' : ''} dans vos fichiers.`, 'info');
   } catch (e) {

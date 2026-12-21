@@ -178,7 +178,8 @@ const Atelier = (() => {
   const CACHE_PARTAGE = 'carnet-partage';
 
   function enregistrerServiceWorker() {
-    if (!EN_LIGNE || !('serviceWorker' in navigator)) return;
+    // Seulement sur un vrai site : jamais en localhost (le serveur du Mac ne sert pas sw.js, et la démo de Carnet y tourne).
+    if (!EN_LIGNE || ['localhost', '127.0.0.1'].includes(location.hostname) || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 

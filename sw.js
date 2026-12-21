@@ -9,7 +9,10 @@
  *    qui en fait une note (atelier.js).
  * Même fichier dans Mes Notes et dans Carnet. Rien n'est envoyé ailleurs.
  */
-const VERSION = 'carnet-app-2026-12-21';
+// Mes Notes et Carnet partagent la même adresse (adn2035.github.io) : chacun a son cache, nommé d'après son dossier.
+const PORTEE = new URL(self.registration.scope).pathname;
+const PREFIXE = `carnet-app:${PORTEE}:`;
+const VERSION = PREFIXE + '2026-12-21';
 const CACHE_PARTAGE = 'carnet-partage';
 const COQUILLE = [
   './', 'index.html', 'style.css', 'app.js', 'editeur.js', 'markdown.js', 'liens.js', 'graphe.js',
@@ -29,7 +32,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const nom of await caches.keys()) {
-      if (nom !== VERSION && nom !== CACHE_PARTAGE && nom.startsWith('carnet-')) await caches.delete(nom);
+      // Les anciennes versions de cette app (et l'ancien nom commun « carnet-app-<date> ») ; jamais le cache de l'autre app.
+      if ((nom.startsWith(PREFIXE) && nom !== VERSION) || /^carnet-app-\d/.test(nom)) await caches.delete(nom);
     }
     await self.clients.claim();
   })());

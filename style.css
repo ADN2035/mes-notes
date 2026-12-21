@@ -664,6 +664,7 @@ mark, .surlignage { padding: 0 1px; border-radius: 2px; background: var(--surlig
 .zone.depot { outline: 1.5px dashed var(--accent); outline-offset: 8px; border-radius: 4px; }
 
 .zone a.wikilien { cursor: pointer; }
+.btn-poubelle-note:hover { color: var(--danger); }
 .zone a[href*="_pieces-jointes/"] {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; border: 1px solid var(--bordure);
   border-radius: 8px; background: var(--surface); color: var(--texte); font-size: 0.92em; line-height: 1.6;
@@ -1366,6 +1367,8 @@ body.graphe-ouvert { overflow: hidden; }
   .barre-haut { gap: 6px; padding: 8px 8px; }
   .pilule { width: auto; min-width: 0; padding: 7px 12px; }
   .pilule kbd, .statut { display: none; }
+  /* La pilule devient une simple loupe : la barre garde la place pour ses boutons. */
+  .pilule .pilule-texte { display: none; }
   .accueil { padding: 9vh 22px 100px; }
   .note { padding: 3vh 20px 120px; }
   .panneau-info { top: 52px; right: 8px; }

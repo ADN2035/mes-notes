@@ -70,6 +70,7 @@
         <li><button class="nav-element" data-outil="jour" title="Ouvrir ou créer la note d'aujourd'hui (Cmd + Maj + J)"><span class="nav-nom">Note du jour</span></button></li>
         <li><button class="nav-element" data-outil="graphe" title="Voir les notes et leurs liens"><span class="nav-nom">Graphe des idées</span></button></li>
         <li><button class="nav-element" data-vue="raccourcis"><span class="nav-nom">Raccourcis</span><span class="nav-compte" id="compte-raccourcis"></span></button></li>
+        <li><button class="nav-element" data-vue="corbeille"><span class="nav-nom">Corbeille</span><span class="nav-compte" id="compte-corbeille"></span></button></li>
       </ul>
 
       <section class="nav-section">
@@ -87,9 +88,6 @@
         <ul id="liste-tags" class="nav-liste nav-tags"></ul>
       </section>
 
-      <ul class="nav-liste nav-bas">
-        <li><button class="nav-element" data-vue="corbeille"><span class="nav-nom">Corbeille</span><span class="nav-compte" id="compte-corbeille"></span></button></li>
-      </ul>
 
       <!-- Version en ligne seulement -->
       <div id="pied-en-ligne" class="pied-en-ligne" hidden>
@@ -147,6 +145,7 @@
           <span id="statut" class="statut" role="status" aria-live="polite"></span>
           <button id="btn-info" class="btn-icone" type="button" aria-expanded="false" aria-controls="panneau-info" title="Carnet, tags et dates de la note" aria-label="Informations sur la note" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></button>
           <button id="btn-theme" class="btn-icone" type="button" title="Thème : automatique" aria-label="Thème : automatique"><svg class="ic" aria-hidden="true"><use href="#i-theme"/></svg></button>
+          <button id="btn-corbeille" class="btn-icone" type="button" title="Ouvrir la corbeille" aria-label="Ouvrir la corbeille"><svg class="ic" aria-hidden="true"><use href="#i-corbeille"/></svg></button>
           <button id="btn-joindre" class="btn-icone" type="button" title="Joindre une photo, un PDF ou un fichier" aria-label="Joindre une photo ou un fichier"><svg class="ic" aria-hidden="true"><use href="#i-trombone"/></svg></button>
           <button id="btn-dicter" class="btn-icone btn-dicter" type="button" title="Dicter : parlez, le texte s'écrit dans la note" aria-label="Dicter" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg></button>
         </div>

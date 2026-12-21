@@ -319,10 +319,12 @@ const Liens = (() => {
    */
   function graphe(options = {}) {
     const aretes = new Map(); // "a|b" -> type (un lien l'emporte sur une suggestion)
+    const sens = new Map();   // "a|b" -> id de la note qui écrit le [[ ]], ou 'deux'
     const ajouter = (a, b, type) => {
       if (!a || !b || a === b) return;
       const k = a < b ? `${a}|${b}` : `${b}|${a}`;
       if (aretes.get(k) !== 'lien') aretes.set(k, type);
+      if (type === 'lien') sens.set(k, sens.has(k) && sens.get(k) !== a ? 'deux' : a);
     };
     for (const [id, liens] of etat.sortants) for (const l of liens) ajouter(id, l.id, 'lien');
     if (options.apparentees) {
@@ -330,7 +332,7 @@ const Liens = (() => {
     }
 
     let ids = new Set([...etat.notes.values()].filter((n) => options.modeles || !estModele(n)).map((n) => n.id));
-    let liste = [...aretes].map(([k, type]) => { const [a, b] = k.split('|'); return { a, b, type }; })
+    let liste = [...aretes].map(([k, type]) => { const [a, b] = k.split('|'); return { a, b, type, de: sens.get(k) || null }; })
       .filter((e) => ids.has(e.a) && ids.has(e.b));
 
     if (options.centre && ids.has(options.centre)) {

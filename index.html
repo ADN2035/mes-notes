@@ -217,7 +217,8 @@
             <button type="button" id="graphe-fermer" class="btn-icone" title="Fermer le graphe (Échap)" aria-label="Fermer le graphe"><svg class="ic" aria-hidden="true"><use href="#i-fermer"/></svg></button>
           </div>
         </header>
-        <canvas id="graphe-canvas" class="graphe-canvas" aria-label="Graphe des notes : survolez une note pour lire son titre, cliquez pour l'ouvrir"></canvas>
+        <canvas id="graphe-canvas" class="graphe-canvas" aria-label="Graphe des notes : un clic met une note en lumière, un second l'ouvre"></canvas>
+        <aside id="graphe-carte" class="graphe-carte" aria-live="polite" hidden></aside>
         <p id="graphe-info" class="graphe-info"></p>
         <ul id="graphe-legende" class="graphe-legende"></ul>
       </section>

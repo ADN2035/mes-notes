@@ -979,6 +979,51 @@ mark, .surlignage { padding: 0 1px; border-radius: 2px; background: var(--surlig
 }
 .graphe-legende li { display: flex; align-items: center; gap: 5px; }
 .graphe-pastille { width: 8px; height: 8px; border-radius: 50%; }
+.graphe-carte {
+  position: absolute;
+  bottom: 40px;
+  left: 16px;
+  z-index: 2;
+  width: min(320px, calc(100% - 32px));
+  padding: 14px 16px 12px;
+  border: 1px solid var(--bordure);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--fond) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+  animation: carte-graphe 180ms ease both;
+}
+@keyframes carte-graphe { from { opacity: 0; transform: translateY(6px); } }
+.graphe-carte-lieu { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 0.72rem; letter-spacing: 0.02em; color: var(--texte-doux); }
+.graphe-carte-titre { margin: 0; font-family: var(--serif); font-size: 1.15rem; font-weight: 400; line-height: 1.25; }
+.graphe-carte-extrait {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--texte-doux);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.graphe-carte-liens { margin: 10px 0 0; font-size: 0.84rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; white-space: pre; }
+.graphe-carte-actions { display: flex; gap: 8px; margin-top: 12px; }
+.graphe-carte-actions button {
+  padding: 6px 12px;
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--texte);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background var(--duree) ease, border-color var(--duree) ease;
+}
+.graphe-carte-actions button:hover { background: var(--accent-clair); }
+.graphe-carte-actions .graphe-carte-ouvrir { border-color: var(--accent); background: var(--accent); color: var(--sur-accent, #fff); }
+.graphe-carte-actions .graphe-carte-ouvrir:hover { background: var(--accent); filter: brightness(1.08); }
+@media (prefers-reduced-motion: reduce) { .graphe-carte { animation: none; } }
 body.graphe-ouvert { overflow: hidden; }
 
 /* ---------- Palette (Cmd + K) ---------- */
@@ -1375,6 +1420,7 @@ body.graphe-ouvert { overflow: hidden; }
   .graphe-entete { position: static; padding: 0 12px 6px; }
   .graphe-legende { position: static; max-width: none; justify-content: flex-start; padding: 6px 12px 10px; }
   .graphe-info { position: static; padding: 4px 12px 0; }
+  .graphe-carte { bottom: 12px; left: 12px; width: calc(100% - 24px); background: var(--fond); }
 }
 
 /* ---------- Atelier : À faire, versions (atelier.js) ---------- */

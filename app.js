@@ -1750,6 +1750,7 @@ function afficherPanneauLiens() {
   // Un titre avec [ ] | ou # ne peut pas servir de lien [[ ]] : pas de bouton « Relier » vers lui.
   const titreLiable = !/[[\]|#]/.test(n.titre);
   panneau.replaceChildren(
+    Atelier.remarques(),
     murmure(),
     sectionLiens('retroliens', '∵ parce que', Liens.retroliens(n.id), null,
       'Aucune note ne mène à celle-ci. Tapez [[ dans une autre note pour en créer.', 'Les notes qui mènent à celle-ci (rétroliens)'),

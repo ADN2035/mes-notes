@@ -1251,6 +1251,32 @@ body.graphe-ouvert { overflow: hidden; }
 .murmure-ligne:hover .murmure-relier, .murmure-relier:focus-visible { opacity: 1; }
 .murmure-relier:hover { color: var(--accent); }
 
+/* Ce que le carnet remarque (atelier.js) : même voix que le murmure, un peu plus présente */
+.remarques:empty { display: none; }
+.remarques { margin: 0 0 22px; }
+.remarques.nouvelle { animation: apparaitre 900ms ease both; }
+.remarque { margin: 0 0 10px; font-size: 0.8rem; line-height: 1.5; color: var(--pale); }
+.remarque-phrase { font-family: var(--serif); font-size: 0.95rem; font-style: italic; color: var(--texte-doux); }
+.remarque-debout .remarque-phrase { color: var(--accent); }
+.remarque-raisons, .remarque-actions { display: block; margin-top: 2px; }
+.remarque-actions { display: flex; gap: 12px; margin-top: 6px; }
+.remarque-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.76rem;
+  color: var(--texte-doux);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.remarque-action:hover, .remarque-action:focus-visible { color: var(--accent); }
+.remarque-principale { color: var(--accent); text-decoration-style: solid; }
+.retours-titre-note { font-family: var(--serif); font-size: 1rem; }
+.retours-ici { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .remarques { animation: none; } }
+
 /* 4. La patine : une note délaissée a une encre plus pâle et plus chaude */
 .note-item[data-patine="1"] .note-item-titre { color: color-mix(in oklab, var(--texte-doux) 72%, var(--patine)); }
 .note-item[data-patine="2"] .note-item-titre { color: color-mix(in oklab, var(--texte-doux) 45%, var(--patine)); opacity: 0.9; }

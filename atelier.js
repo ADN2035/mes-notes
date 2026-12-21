@@ -7,6 +7,8 @@
  *  - Retrouver et faire mûrir : « À faire » (toutes les cases non cochées), versions précédentes,
  *    découper une note qui parle de plusieurs choses, écouter une note, stades graine → pousse → projet.
  *  - Penser avec l'IA : « Copier pour une IA » (la note et celles qui s'y rattachent).
+ *  - Ce que le carnet remarque, dans la marge : « c'est la quatrième fois » (une idée à laquelle on
+ *    revient, à des semaines d'écart) et « cette idée tient debout » (une graine prête à devenir un projet).
  *
  * Même fichier dans Mes Notes et dans Carnet : les textes passent par tx() (traduits par Langue dans Carnet).
  * Il est chargé avant app.js et n'utilise l'état et les fonctions d'app.js (notes, noteActive, api,
@@ -941,6 +943,188 @@ const Atelier = (() => {
   }
 
   /* =====================================================================
+   * 9. Ce que le carnet remarque (dans la marge, au-dessus du murmure)
+   * ===================================================================== */
+
+  const JOUR = 86400000;
+  const ECART_MOMENTS = 21 * JOUR;   // deux notes à moins de 3 semaines : le même moment
+  const SEUIL_RETOUR = 0.22;         // ressemblance minimale (TF-IDF, mesuré sur ~400 notes)
+  const CLE_ECARTEES = 'carnet-tient-debout-ecartees';
+  const ORDINAUX = {
+    fr: ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième', 'dixième'],
+    en: ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'],
+  };
+  const ordinal = (n) => ORDINAUX[code()]?.[n] || (code() === 'en' ? `${n}th` : `${n}ᵉ`);
+  const moisAnnee = (t) => new Intl.DateTimeFormat(locale(), { month: 'short', year: 'numeric' }).format(new Date(t));
+  const dateLongue = (t) => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(t));
+
+  /** Notes qui ne comptent pas : modèles, notes privées, sommaires et revues (elles ressemblent à tout). */
+  function horsRemarques(n) {
+    return !n || Liens.estModele(n) || notePrivee(n) || cleCarnet(n) === Liens.cle('Sommaires') || (n.tags || []).includes('revue');
+  }
+
+  /** Les moments où l'on est revenu à l'idée de cette note : [{ debut, notes: [{ id, date }] }], dans l'ordre. */
+  function retours(n, texte) {
+    if (horsRemarques(n) || !Liens.etat.vocabulaire?.index) return null;
+    const exclure = new Set([n.id]);
+    for (const autre of notes) if (horsRemarques(autre)) exclure.add(autre.id);
+    const proches = Liens.proches(`${n.titre || ''}\n${texte}`, { exclure, max: 12, seuil: SEUIL_RETOUR });
+    const datees = proches.map((p) => ({ id: p.id, date: Date.parse(resumeDe(p.id)?.cree || '') })).filter((x) => x.date);
+    const toutes = [...datees, { id: n.id, date: Date.parse(n.cree || '') || Date.now() }].sort((a, b) => a.date - b.date);
+    const moments = [];
+    for (const x of toutes) {
+      const dernier = moments[moments.length - 1];
+      if (dernier && x.date - dernier.fin < ECART_MOMENTS) {
+        dernier.notes.push(x);
+        dernier.fin = x.date;
+      } else {
+        moments.push({ debut: x.date, fin: x.date, notes: [x] });
+      }
+    }
+    return moments.length >= 3 ? moments : null;
+  }
+
+  function ecartees() {
+    try { return new Set(JSON.parse(localStorage.getItem(CLE_ECARTEES) || '[]')); } catch { return new Set(); }
+  }
+
+  /** Une graine ou une pousse qui a assez de substance pour devenir un projet : ses raisons, ou null. */
+  function tientDebout(n, texte, moments) {
+    if (!n || n.dansCorbeille || !['graine', 'pousse'].includes(n.stade) || ecartees().has(`${n.id}:${n.stade}`)) return null;
+    if (horsRemarques(n)) return null;
+    const mots = (texte.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+    if (mots < 180) return null;
+    const relies = new Set([...Liens.retroliens(n.id), ...Liens.suites(n.id)].map((l) => l.id));
+    relies.delete(n.id);
+    const jours = Math.round(((Date.parse(n.modifie || '') || Date.now()) - (Date.parse(n.cree || '') || Date.now())) / JOUR);
+    const raisons = [txn(mots, '{0} mot', '{0} mots')];
+    let signes = 0;
+    if (relies.size >= 2) { signes++; raisons.push(txn(relies.size, 'reliée à {0} note', 'reliée à {0} notes')); }
+    if (jours >= 5) {
+      signes++;
+      raisons.push(jours >= 730 ? tx('reprise sur {0} ans', Math.round(jours / 365))
+        : jours >= 60 ? tx('reprise sur {0} mois', Math.round(jours / 30.4))
+          : jours >= 14 ? tx('reprise sur {0} semaines', Math.round(jours / 7))
+            : tx('reprise sur {0} jours', jours));
+    }
+    if (moments) { signes++; raisons.push(tx('revenue {0} fois', moments.length)); }
+    return signes >= 2 ? raisons : null;
+  }
+
+  function txn(n, un, plusieurs) {
+    const singulier = code() === 'en' ? n === 1 : n <= 1;
+    const modele = singulier ? un : plusieurs;
+    return tx(modele, n.toLocaleString(locale()));
+  }
+
+  let dernieresRemarques = { cle: null, boite: null };
+
+  /**
+   * Les remarques à poser en haut de la marge de la note ouverte (un élément, vide s'il n'y a rien
+   * à dire). Recalculées à chaque mise à jour de la marge, mais l'élément ne change (et ne réapparaît
+   * en fondu) que si ce qu'il dit change.
+   */
+  function remarques() {
+    const n = noteActive;
+    if (!n || n.dansCorbeille || !Liens.etat.notes.has(n.id)) return fabriquer('div', 'remarques');
+    const texte = Editeur.contenu();
+    const moments = retours(n, texte);
+    const raisons = tientDebout(n, texte, moments);
+    const cle = JSON.stringify([n.id, n.stade, code(), raisons, moments && moments.map((m) => m.notes.map((x) => x.id))]);
+    if (cle === dernieresRemarques.cle) {
+      dernieresRemarques.boite.classList.remove('nouvelle');
+      return dernieresRemarques.boite;
+    }
+    const boite = fabriquer('div', 'remarques nouvelle');
+    if (raisons) boite.append(ligneTientDebout(n, raisons));
+    if (moments) boite.append(ligneRetours(n, moments));
+    dernieresRemarques = { cle, boite };
+    return boite;
+  }
+
+  function ligneRetours(n, moments) {
+    const ligne = fabriquer('p', 'remarque remarque-retours');
+    const ici = moments.findIndex((m) => m.notes.some((x) => x.id === n.id));
+    const derniere = ici === moments.length - 1;
+    const phrase = derniere
+      ? tx('∴ c\'est la {0} fois que vous revenez à cette idée', ordinal(moments.length))
+      : tx('∴ vous êtes revenu à cette idée {0} fois', moments.length);
+    ligne.append(fabriquer('span', 'remarque-phrase', phrase));
+    const dates = fabriquer('span', 'remarque-dates');
+    dates.textContent = (code() === 'en' ? ': ' : ' : ') + moments.slice(-5).map((m) => moisAnnee(m.debut)).join(', ');
+    const voir = fabriquer('button', 'remarque-action', tx('les voir'));
+    voir.type = 'button';
+    voir.title = tx('Les notes où revient cette idée, dans l\'ordre');
+    voir.addEventListener('click', () => ouvrirRetours(n, moments));
+    ligne.append(dates, ' ', voir);
+    return ligne;
+  }
+
+  function ligneTientDebout(n, raisons) {
+    const ligne = fabriquer('p', 'remarque remarque-debout');
+    ligne.append(fabriquer('span', 'remarque-phrase', tx('∴ cette idée tient debout')));
+    ligne.append(fabriquer('span', 'remarque-raisons', raisons.join(' · ')));
+    const actions = fabriquer('span', 'remarque-actions');
+    const projet = fabriquer('button', 'remarque-action remarque-principale', tx('En faire un projet'));
+    projet.type = 'button';
+    projet.addEventListener('click', async () => {
+      await changerStade('projet');
+      majNote();
+      afficherPanneauLiens();
+      afficherAlerte(tx('« {0} » est maintenant un projet.', n.titre || tx('Sans titre')), 'info');
+    });
+    const plusTard = fabriquer('button', 'remarque-action', tx('pas encore'));
+    plusTard.type = 'button';
+    plusTard.title = tx('Ne plus le proposer pour cette note à ce stade');
+    plusTard.addEventListener('click', () => {
+      const liste = ecartees();
+      liste.add(`${n.id}:${n.stade}`);
+      try { localStorage.setItem(CLE_ECARTEES, JSON.stringify([...liste].slice(-500))); } catch { /* navigation privée */ }
+      ligne.remove();
+    });
+    actions.append(projet, plusTard);
+    ligne.append(actions);
+    return ligne;
+  }
+
+  let dialogueRetours = null;
+
+  /** Les notes où revient l'idée, de la plus ancienne à la plus récente. */
+  function ouvrirRetours(n, moments) {
+    if (!dialogueRetours) {
+      dialogueRetours = fabriquer('dialog', 'dialogue dialogue-versions dialogue-retours');
+      dialogueRetours.setAttribute('aria-labelledby', 'retours-titre');
+      document.body.append(dialogueRetours);
+    }
+    const d = dialogueRetours;
+    const titre = fabriquer('h2', null, tx('{0} fois la même idée', moments.length));
+    titre.id = 'retours-titre';
+    const ul = fabriquer('ul', 'versions-liste retours-liste');
+    for (const m of moments) {
+      for (const x of m.notes) {
+        const resume = resumeDe(x.id);
+        if (!resume) continue;
+        const li = fabriquer('li');
+        const b = fabriquer('button', 'versions-item');
+        b.type = 'button';
+        const tete = fabriquer('span', 'versions-date', dateLongue(x.date));
+        if (x.id === n.id) tete.append(fabriquer('span', 'retours-ici', ' · ' + tx('cette note')));
+        b.append(tete, fabriquer('span', 'retours-titre-note', resume.titre || tx('Sans titre')),
+          fabriquer('span', 'versions-extrait', resume.extrait || ''));
+        b.addEventListener('click', () => {
+          d.close();
+          if (x.id !== n.id) ouvrirNoteParId(x.id);
+        });
+        li.append(b);
+        ul.append(li);
+      }
+    }
+    const aide = fabriquer('p', 'versions-aide', tx('Des notes écrites à des semaines d\'écart, qui parlent de la même chose. Rien n\'est relié tout seul : ouvrez-les, et reliez-les si vous voulez.'));
+    d.replaceChildren(titre, aide, ul, boutonsDialogue(bouton(tx('Fermer'), 'btn-secondaire', () => d.close())));
+    if (!d.open) d.showModal();
+  }
+
+  /* =====================================================================
    * Branchements avec app.js
    * ===================================================================== */
 
@@ -1005,6 +1189,6 @@ const Atelier = (() => {
     initialiser, traiterLancement, corrigerDictee, nommerNoteVocale, titreDepuisTexte, decouper,
     proposerDecoupage, ouvrirTaches, fermerTaches, majNavigation, majNote, quitterNote,
     afficherAccueilGraines, commandes, executer, nomStade, copierPourIA, ecouter, arreterLecture,
-    ouvrirVersions, tachesDe, phonetique, recevoirPartage,
+    ouvrirVersions, tachesDe, phonetique, recevoirPartage, remarques, retours, tientDebout,
   };
 })();

@@ -44,7 +44,7 @@ const Atelier = (() => {
    * ===================================================================== */
 
   // Clé « phonétique » grossière, pour rapprocher un mot mal entendu de sa vraie forme :
-  // « Gayordhym » et « Guèyordim » donnent tous les deux « geordim ».
+  // « Kaneman » et « Kahneman » donnent tous les deux « kaneman ».
   function phonetique(mot) {
     return Liens.normaliser(mot).replace(/[^a-z]/g, '')
       .replace(/ph/g, 'f').replace(/h/g, '').replace(/y/g, 'i')
@@ -84,7 +84,7 @@ const Atelier = (() => {
       const e = formes.get(cle) || { forme: mot, compte: 0, variantes: new Map() };
       e.compte += poids;
       e.variantes.set(mot, (e.variantes.get(mot) || 0) + poids);
-      // La forme la plus écrite gagne (« Guèyordim » plutôt que « Gueyordim »).
+      // La forme la plus écrite gagne (« Kahneman » plutôt que « kahneman »).
       if (e.variantes.get(mot) > (e.variantes.get(e.forme) || 0)) e.forme = mot;
       formes.set(cle, e);
     };

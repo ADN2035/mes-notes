@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Mes Notes",
   "short_name": "Mes Notes",
   "lang": "fr",
@@ -7,10 +8,45 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4f46e5",
-  "icons": [{ "src": "icone.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }],
+  "icons": [
+    {
+      "src": "icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
   "shortcuts": [
-    { "name": "Nouvelle note vocale", "short_name": "Dicter", "url": "./?dicter", "icons": [{ "src": "icone.png", "sizes": "512x512" }] },
-    { "name": "Note du jour", "short_name": "Aujourd'hui", "url": "./?jour", "icons": [{ "src": "icone.png", "sizes": "512x512" }] }
+    {
+      "name": "Nouvelle note vocale",
+      "short_name": "Dicter",
+      "url": "./?dicter",
+      "icons": [
+        {
+          "src": "icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Note du jour",
+      "short_name": "Aujourd'hui",
+      "url": "./?jour",
+      "icons": [
+        {
+          "src": "icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ],
   "share_target": {
     "action": "./?partage",
@@ -20,7 +56,19 @@
       "title": "titre",
       "text": "texte",
       "url": "lien",
-      "files": [{ "name": "fichiers", "accept": ["image/*", "application/pdf", "audio/*", "video/*", "text/*", "*/*"] }]
+      "files": [
+        {
+          "name": "fichiers",
+          "accept": [
+            "image/*",
+            "application/pdf",
+            "audio/*",
+            "video/*",
+            "text/*",
+            "*/*"
+          ]
+        }
+      ]
     }
   }
 }

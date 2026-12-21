@@ -12,11 +12,11 @@
 // Mes Notes et Carnet partagent la même adresse (adn2035.github.io) : chacun a son cache, nommé d'après son dossier.
 const PORTEE = new URL(self.registration.scope).pathname;
 const PREFIXE = `carnet-app:${PORTEE}:`;
-const VERSION = PREFIXE + '2026-12-21';
+const VERSION = PREFIXE + '2026-12-21b';
 const CACHE_PARTAGE = 'carnet-partage';
 const COQUILLE = [
   './', 'index.html', 'style.css', 'app.js', 'editeur.js', 'markdown.js', 'liens.js', 'graphe.js',
-  'depot-github.js', 'atelier.js', 'langue.js', 'voix.js', 'icone.png', 'manifest.webmanifest',
+  'depot-github.js', 'atelier.js', 'langue.js', 'voix.js', 'icone.png', 'icone-192.png', 'manifest.webmanifest',
 ];
 const LOURDS = /\/vendor\//; // Whisper : gros fichiers qui ne changent qu'avec une nouvelle version
 
